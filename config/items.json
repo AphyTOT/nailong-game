@@ -1,0 +1,28 @@
+{
+  "comment": "道具 - 制作后本局永久生效的持久增益",
+  "items": [
+    {
+      "id": "recorder",
+      "name": "录音笔",
+      "need": { "tired": 1, "polite": 1 },
+      "desc": "采集精力消耗-50%",
+      "effect": "pick_energy_cost_mul",
+      "effect_value": 0.5
+    },
+    {
+      "id": "warmer",
+      "name": "暖手宝",
+      "need": { "lonely": 1, "relax": 1 },
+      "desc": "夜晚外出情绪不降",
+      "effect": "night_mood_drain_immunity"
+    },
+    {
+      "id": "laughgas",
+      "name": "笑气罐",
+      "need": { "fest": 2 },
+      "desc": "笑驱散精力消耗-50%",
+      "effect": "laugh_energy_cost_mul",
+      "effect_value": 0.5
+    }
+  ]
+}

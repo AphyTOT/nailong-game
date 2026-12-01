@@ -1,0 +1,46 @@
+{
+  "comment": "每日随机事件 - 每天换天时随机抽一个，全局影响",
+  "events": [
+    {
+      "id": "bountiful",
+      "name": "丰收日",
+      "desc": "碎片拾取量+1",
+      "fx": "pick_bonus",
+      "value": 1
+    },
+    {
+      "id": "tiring",
+      "name": "疲惫日",
+      "desc": "精力消耗+50%",
+      "fx": "energy_drain_mul",
+      "value": 1.5
+    },
+    {
+      "id": "festival",
+      "name": "节日",
+      "desc": "商店附近刷稀有碎片",
+      "fx": "spawn_rare_near_shop"
+    },
+    {
+      "id": "longnight",
+      "name": "夜长",
+      "desc": "夜晚时段延长",
+      "fx": "night_length_extend",
+      "value": 55
+    },
+    {
+      "id": "inspired",
+      "name": "灵感",
+      "desc": "创作人气+50%",
+      "fx": "craft_fame_mul",
+      "value": 1.5
+    },
+    {
+      "id": "sunny",
+      "name": "晴朗",
+      "desc": "精力恢复+50%",
+      "fx": "regen_mul",
+      "value": 1.5
+    }
+  ]
+}

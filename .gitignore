@@ -1,0 +1,35 @@
+# Godot 引擎
+.godot/
+*.import
+export_presets.cfg
+*.tmp
+
+# Godot 编译产物
+*.o
+*.obj
+*.so
+*.dll
+*.dylib
+*.exe
+
+# 编辑器
+.vscode/
+.idea/
+*.swp
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 临时
+*.log
+*.bak
+__pycache__/
+node_modules/
+
+# 大文件走 LFS（美术源文件）
+*.psd
+*.ai
+*.kra

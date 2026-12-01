@@ -1,0 +1,63 @@
+{
+  "comment": "情绪碎片定义 - 采集来源、属性、用途",
+  "shards": [
+    {
+      "id": "tired",
+      "name": "疲惫的笑",
+      "color": "#5F9EA0",
+      "icon": "疲",
+      "source": "office",
+      "description": "办公楼观察采集，用于职场向作品",
+      "mood_gain": 3,
+      "energy_cost": 5
+    },
+    {
+      "id": "polite",
+      "name": "礼貌的客套",
+      "color": "#B8860B",
+      "icon": "礼",
+      "source": "station",
+      "description": "车站观察采集，用于社交题材",
+      "mood_gain": 3,
+      "energy_cost": 5
+    },
+    {
+      "id": "relax",
+      "name": "真心的放松",
+      "color": "#3CB371",
+      "icon": "松",
+      "source": "park",
+      "description": "公园观察采集，用于治愈向作品",
+      "mood_gain": 4,
+      "energy_cost": 5
+    },
+    {
+      "id": "lonely",
+      "name": "深夜的孤独",
+      "color": "#9370DB",
+      "icon": "独",
+      "source": "night_only",
+      "description": "仅夜晚地图随机出现，稀有",
+      "mood_gain": 5,
+      "energy_cost": 5
+    },
+    {
+      "id": "fest",
+      "name": "节日的热闹",
+      "color": "#DC143C",
+      "icon": "热",
+      "source": "shop",
+      "description": "商店/活动中心采集，节日事件增产",
+      "mood_gain": 3,
+      "energy_cost": 5
+    }
+  ],
+  "pickup_timing": {
+    "comment": "走近碎片后充能循环，峰值(>0.75或<0.1)时拾取=完美双倍",
+    "charge_speed": 1.8,
+    "peak_threshold_high": 0.75,
+    "peak_threshold_low": 0.1,
+    "perfect_multiplier": 2,
+    "pick_radius": 30
+  }
+}

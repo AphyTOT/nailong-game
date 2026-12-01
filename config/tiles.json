@@ -1,0 +1,30 @@
+{
+  "comment": "地块类型 - 程序化地图生成用",
+  "tiles": [
+    { "id": 0, "name": "grass", "walkable": true, "color": "#7ec850", "shard_spawn": true },
+    { "id": 1, "name": "road", "walkable": true, "color": "#999999", "speed_mul": 1.2 },
+    { "id": 2, "name": "home", "walkable": true, "color": "#9370DB", "rest": true, "craft": true },
+    { "id": 3, "name": "office", "walkable": false, "color": "#5F9EA0", "interact": "observe", "shard_source": "tired" },
+    { "id": 4, "name": "park", "walkable": false, "color": "#3CB371", "interact": "observe", "shard_source": "relax" },
+    { "id": 5, "name": "station", "walkable": false, "color": "#B8860B", "interact": "observe", "shard_source": "polite" },
+    { "id": 6, "name": "shop", "walkable": false, "color": "#FF8C00", "interact": "shop", "shard_source": "fest" },
+    { "id": 7, "name": "wall", "walkable": false, "color": "#555555" }
+  ],
+  "map_gen": {
+    "cols": 20,
+    "rows": 15,
+    "tile_size": 32,
+    "home_center": true,
+    "road_cross": true,
+    "random_roads": 7,
+    "buildings": {
+      "office": 2,
+      "park": 2,
+      "station": 1,
+      "shop": 1
+    },
+    "shard_count": 14,
+    "enemy_count": 4,
+    "enemy_safe_zone_around_home": 3
+  }
+}

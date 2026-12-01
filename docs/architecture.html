@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>奶龙游戏 · 生存探索经营方向技术架构</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --bg-soft: #f7f6fb;
+    --bg-card: #ffffff;
+    --text: #26215C;
+    --text-soft: #5F5E5A;
+    --text-mute: #888780;
+    --border: #ECEBF3;
+    --border-strong: #CECBF6;
+    --accent: #534AB7;
+    --accent-soft: #EEEDFE;
+    --accent-mid: #AFA9EC;
+    --teal: #0F6E56;
+    --teal-soft: #E1F5EE;
+    --coral: #D85A30;
+    --coral-soft: #FAECE7;
+    --amber: #BA7517;
+    --amber-soft: #FAEEDA;
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg-soft);
+    color: var(--text);
+    line-height: 1.7;
+    font-size: 15px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 40px 28px 80px; }
+  header {
+    background: var(--accent-soft);
+    border-radius: var(--radius);
+    padding: 28px 32px;
+    margin-bottom: 36px;
+    border: 1px solid var(--border-strong);
+  }
+  header h1 { font-size: 22px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+  header .sub { font-size: 13px; color: var(--text-soft); }
+  header .meta { display: flex; gap: 18px; margin-top: 14px; font-size: 12px; color: var(--text-mute); flex-wrap: wrap; }
+  header .meta span { display: inline-flex; align-items: center; gap: 5px; }
+  .dir-banner {
+    background: var(--teal-soft); border: 1px solid #9FE1CB; border-radius: var(--radius);
+    padding: 18px 24px; margin-bottom: 36px; font-size: 14px; color: var(--text);
+  }
+  .dir-banner strong { color: var(--teal); }
+  section { margin-bottom: 40px; }
+  h2 {
+    font-size: 18px; font-weight: 600; color: var(--text);
+    margin-bottom: 16px; padding-bottom: 10px;
+    border-bottom: 2px solid var(--accent-soft);
+    display: flex; align-items: center; gap: 10px;
+  }
+  h2 .num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px; border-radius: 50%;
+    background: var(--accent); color: #fff; font-size: 13px; font-weight: 500;
+  }
+  h3 { font-size: 15px; font-weight: 600; color: var(--text); margin: 20px 0 10px; }
+  p { margin-bottom: 12px; color: var(--text-soft); }
+  p strong { color: var(--text); font-weight: 600; }
+  ul { margin: 10px 0 16px 20px; }
+  li { margin-bottom: 6px; color: var(--text-soft); }
+  li strong { color: var(--text); }
+  .card {
+    background: var(--bg-card); border-radius: var(--radius);
+    border: 1px solid var(--border); padding: 22px 26px; margin-bottom: 16px;
+  }
+  .card.tinted { background: var(--accent-soft); border-color: var(--border-strong); }
+  .card.teal { background: var(--teal-soft); border-color: #9FE1CB; }
+  .card.coral { background: var(--coral-soft); border-color: #F5C4B3; }
+  .card.amber { background: var(--amber-soft); border-color: #FAC775; }
+  .card h3 { margin-top: 0; }
+  .callout {
+    border-left: 3px solid var(--accent); padding: 10px 16px;
+    background: var(--accent-soft); border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    margin: 14px 0; font-size: 14px; color: var(--text);
+  }
+  .callout.teal { border-color: var(--teal); background: var(--teal-soft); }
+  .callout.coral { border-color: var(--coral); background: var(--coral-soft); }
+  .callout.amber { border-color: var(--amber); background: var(--amber-soft); }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13.5px; background: var(--bg-card); border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--border); }
+  th { background: var(--accent-soft); color: var(--text); font-weight: 600; text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--border-strong); }
+  td { padding: 11px 14px; border-bottom: 1px solid var(--border); color: var(--text-soft); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  td.center { text-align: center; }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 10px; font-size: 11px; font-weight: 500; }
+  .badge.rec { background: var(--accent); color: #fff; }
+  .badge.alt { background: var(--accent-mid); color: #fff; }
+  .badge.ok { background: var(--teal-soft); color: var(--teal); }
+  .badge.warn { background: var(--amber-soft); color: var(--amber); }
+  .badge.new { background: var(--coral); color: #fff; }
+  .arch-svg { width: 100%; background: var(--bg-card); border-radius: var(--radius); border: 1px solid var(--border); padding: 20px; margin: 16px 0; }
+  .arch-svg svg { width: 100%; height: auto; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+  .principle { display: flex; gap: 12px; margin-bottom: 14px; }
+  .principle .ico { flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px; }
+  .principle .txt { font-size: 14px; color: var(--text-soft); }
+  .principle .txt strong { display: block; color: var(--text); margin-bottom: 2px; }
+  .flow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0; }
+  .flow .step { background: var(--bg-card); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 8px 14px; font-size: 13px; color: var(--text); }
+  .flow .arr { color: var(--accent); font-size: 16px; }
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 16px 0; }
+  .compare .col { border-radius: var(--radius); padding: 18px 20px; }
+  .compare .col.before { background: var(--bg-card); border: 1px solid var(--border); }
+  .compare .col.after { background: var(--accent-soft); border: 1px solid var(--border-strong); }
+  .compare .col h4 { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
+  .compare .col.before h4 { color: var(--text-mute); }
+  .compare .col.after h4 { color: var(--accent); }
+  .compare .col ul { margin-left: 16px; font-size: 13px; }
+  footer { text-align: center; font-size: 12px; color: var(--text-mute); margin-top: 50px; padding-top: 24px; border-top: 1px solid var(--border); }
+  @media (max-width: 600px) { .grid2, .grid3, .compare { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>奶龙游戏 · 生存探索经营方向技术架构</h1>
+  <div class="sub">基于《奶龙：今天也要笑出那口气》设计框架，融合《饥荒》式生存探索机制的技术落地方案</div>
+  <div class="meta">
+    <span>类型：2D 生存探索经营</span>
+    <span>·</span>
+    <span>灵感参照：Don't Starve</span>
+    <span>·</span>
+    <span>面向：中小团队 / 独立项目</span>
+    <span>·</span>
+    <span>2026-12</span>
+  </div>
+</header>
+
+<div class="dir-banner">
+  <strong>方向调整说明：</strong>原框架为线性经营解谜，可玩性受限于固定关卡。融入饥荒式机制后，奶龙从"按日程推进的经营者"变为"在城市中生存探索的善意传递者"——<strong>精力/情绪替代饥饿、昼夜循环驱动节奏、程序化地图保证每局不同、采集制作让观察有实感</strong>。最妙的是：精力耗尽恰好具象化了"笑完更累"的主题，玩家必须学会照顾奶龙才能持续传播善意——这是玩法驱动的主题表达，不需要一句台词说教。
+</div>
+
+<section>
+  <h2><span class="num">1</span>核心改造：经营解谜 → 生存探索经营</h2>
+
+  <div class="compare">
+    <div class="col before">
+      <h4>原框架（线性经营解谜）</h4>
+      <ul>
+        <li>固定六地图区域</li>
+        <li>阶段日程制，按天推进</li>
+        <li>解谜小游戏为主要玩法</li>
+        <li>金钱/人气/Buff 三数值</li>
+        <li>五阶段线性主线</li>
+        <li>重复游玩靠刷通用关卡</li>
+        <li>无生存压力，节奏由玩家完全掌控</li>
+      </ul>
+    </div>
+    <div class="col after">
+      <h4>饥荒式改造后</h4>
+      <ul>
+        <li>程序化生成的城市地图，每局不同</li>
+        <li>昼夜循环 + 季节系统驱动节奏</li>
+        <li>采集 + 制作 + 解谜 + 探索四维玩法</li>
+        <li>新增精力/情绪生存数值</li>
+        <li>五阶段主线固定，路径随机</li>
+        <li>每局程序化变体，高重复可玩性</li>
+        <li>生存压力制造紧迫感与决策权衡</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>保留什么，借鉴什么</h3>
+  <div class="grid2">
+    <div class="card teal">
+      <h3>保留奶龙原框架的</h3>
+      <ul>
+        <li>五阶段成长主线与心态变化</li>
+        <li>Buff 系统（限时增益）</li>
+        <li>善意传播的核心主题</li>
+        <li>社会观察 → 实践 → 作品的循环</li>
+        <li>"不否定过去、治标治本互补"的立意底线</li>
+      </ul>
+    </div>
+    <div class="card coral">
+      <h3>借鉴饥荒的</h3>
+      <ul>
+        <li><strong>生存压力</strong>：精力/情绪替代饥饿</li>
+        <li><strong>昼夜循环</strong>：白天探索，夜晚休整</li>
+        <li><strong>程序化世界</strong>：每局地图布局随机</li>
+        <li><strong>采集制作</strong>：情绪碎片作为素材</li>
+        <li><strong>季节系统</strong>：五阶段对应五季</li>
+        <li><strong>Roguelike</strong>：单局重置 + 跨局成长</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">2</span>新增核心系统详解</h2>
+
+  <div class="card coral">
+    <h3>① 精力 / 情绪系统（替代饥荒饥饿 + 精神）</h3>
+    <p>这是整个改造的灵魂。<strong>精力值</strong>代表奶龙的体力，外出行动消耗、回家休息恢复；<strong>情绪值</strong>代表心理状态，受社会反馈影响——遇到"配合大笑却笑完更累"的人会掉情绪，遇到真心放松的人会回情绪。</p>
+    <p>当精力/情绪过低时，奶龙进入"疲惫/低落"状态：作品质量下降、解谜难度上升、采集效率降低。<strong>彻底耗尽不会死亡，但会强制回家休息一天</strong>（损失一天行动机会）。</p>
+    <div class="callout teal">
+      <strong>立意加分：</strong>精力系统让"笑完更累"从一句台词变成玩家真实感受到的压力。玩家必须学会"照顾好奶龙才能持续陪伴别人"——这等于在说"自我照顾是持续善意的前提"，但<strong>完全不说教，是玩法逼你体会的</strong>。这恰恰是当代年轻人最需要的共鸣：不是"你要坚强"，而是"你也会累，累了就歇"。
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>② 昼夜循环</h3>
+    <p>一天分为<strong>清晨 / 白天 / 黄昏 / 夜晚</strong>四段，时间流逝驱动节奏：</p>
+    <ul>
+      <li><strong>清晨</strong>：精力回满，规划本日路线，查看昨晚评论</li>
+      <li><strong>白天</strong>：外出社会地点观察、实践、采集情绪碎片（主要行动窗口）</li>
+      <li><strong>黄昏</strong>：返家最后窗口，野外采集效率下降，赶路有风险</li>
+      <li><strong>夜晚</strong>：家中休息恢复精力、创作作品、发布内容；夜晚外出有"孤独感"debuff 但能遇到特殊 NPC（深夜电台主播、夜班族）</li>
+    </ul>
+    <p>昼夜压力让玩家不能无脑刷——你必须规划"今天去哪、几点回"，制造饥荒式的节奏紧迫感，但不致命。</p>
+  </div>
+
+  <div class="card">
+    <h3>③ 程序化城市地图</h3>
+    <p>不再是固定六区域，而是<strong>每次开局程序化生成一座城市</strong>：保证六种功能区域（家、账号中心、合作场所、社会地点、活动中心、商店）都会出现，但相对位置、内部布局、NPC 分布、可采集碎片类型全部随机。</p>
+    <p>地图用<strong>噪声生成 + 功能区块约束</strong>：先用 Perlin/Simplex 噪声生成地形基底（街道、广场、公园），再按约束算法放置功能区域，保证可达性和平衡性。每局探索路线不同，大幅提升重复可玩性。</p>
+    <div class="callout">
+      <strong>主线如何不变：</strong>五阶段的里程碑事件是固定的（特定实践 + 作品），但触发它们所需的路线、采集、NPC 互动每局随机。玩家每局都在"重新摸索怎样到达同一个成长节点"。
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>④ 采集与制作系统</h3>
+    <p>社会观察时不再只是读剧情，而是<strong>实感采集</strong>：观察不同人群会掉落"情绪碎片"，这些碎片是制作作品的素材。</p>
+    <table>
+      <thead><tr><th>碎片类型</th><th>采集来源</th><th>用于制作</th></tr></thead>
+      <tbody>
+        <tr><td>疲惫的笑</td><td>办公楼观察</td><td>职场向公益广告</td></tr>
+        <tr><td>礼貌的客套</td><td>车站观察</td><td>社交题材短视频</td></tr>
+        <tr><td>真心的放松</td><td>公园观察</td><td>治愈向作品</td></tr>
+        <tr><td>深夜的孤独</td><td>夜晚外出</td><td>情感向长视频</td></tr>
+        <tr><td>节日的热闹</td><td>活动中心</td><td>集体活动作品</td></tr>
+      </tbody>
+    </table>
+    <p>不同作品需要不同碎片组合，类似饥荒"草+树枝=火把"。这把"观察"从被动读文变成了主动采集循环，给解谜之外的探索赋予了资源管理实感。</p>
+  </div>
+
+  <div class="card">
+    <h3>⑤ 季节系统（对应五阶段）</h3>
+    <p>每个成长阶段是一个"季节"，有独特社会氛围，影响全局：</p>
+    <table>
+      <thead><tr><th>阶段 / 季节</th><th>社会氛围</th><th>机制影响</th></tr></thead>
+      <tbody>
+        <tr><td>1 初生微笑 / 萌春</td><td>万物初醒，善意易得</td><td>精力消耗低，NPC 友好，教学期</td></tr>
+        <tr><td>2 努力逗笑 / 燥夏</td><td>热情但疲惫</td><td>精力消耗升，"配合大笑"NPC 增多，情绪易掉</td></tr>
+        <tr><td>3 寻找表达 / 沉秋</td><td>反思与观察</td><td>碎片掉率升，但社交行动精力消耗高</td></tr>
+        <tr><td>4 狂笑改造 / 寒冬</td><td>自我怀疑期</td><td>精力恢复慢，夜晚 debuff 强，但大笑类作品收益翻倍</td></tr>
+        <tr><td>5 把笑带出去 / 暖冬末</td><td>主动选择期</td><td>全季节 buff，精力上限提升，开放终局选择</td></tr>
+      </tbody>
+    </table>
+    <p>季节让五阶段不只是剧情推进，而是<strong>全局玩法节奏的变化</strong>——寒冬阶段的生存压力最大，但也是奶龙"明知没有理由仍决定先替别人笑出来"的主题高潮，玩法压力和主题情绪同步。</p>
+  </div>
+
+  <div class="card amber">
+    <h3>⑥ Roguelike 层：单局重置 + 跨局成长</h3>
+    <p>每局是一个"传播周期"（约 20-30 天游戏时间）：金钱、人气、采集碎片、地图布局每局重置；但<strong>奶龙的形象和心态成长是跨局永久继承的</strong>（meta progression）。</p>
+    <ul>
+      <li>完成一局 = 走完一个阶段的部分主线，达成里程碑后永久解锁新形象/新心态</li>
+      <li>失败（精力反复耗尽 / 人气停滞）可以提前结束本局，带着已获成长重开</li>
+      <li>跨局继承的是"成长"，不是"数值"——避免滚雪球碾压</li>
+      <li>每局地图随机 + 季节推进，保证重复游玩新鲜感</li>
+    </ul>
+    <p>这解决了原框架"内容一次性、重复靠刷"的问题——饥荒式的每局重置 + 程序化让每局都是新体验。</p>
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">3</span>立意如何保持不爹味</h2>
+
+  <p>融入饥荒式生存机制后，主题表达反而更强了——因为生存压力本身就是最好的叙事载体，不需要任何台词。</p>
+
+  <div class="principle">
+    <div class="ico">1</div>
+    <div class="txt"><strong>精力耗尽 = "笑完更累"的具象化</strong>玩家亲自感受到"奶龙撑不住了"，比任何旁白说"你看假装开心很累"都有力。这是玩法叙事，不是文本说教。</div>
+  </div>
+  <div class="principle">
+    <div class="ico">2</div>
+    <div class="txt"><strong>照顾奶龙 = 自我照顾的隐喻</strong>玩家必须让奶龙休息、恢复情绪，才能继续传播善意。这传递"自我照顾是持续善意的前提"，但玩家是自己选择休息的，不是被教育的。</div>
+  </div>
+  <div class="principle">
+    <div class="ico">3</div>
+    <div class="txt"><strong>季节寒冬 = 自我怀疑的低谷</strong>寒冬阶段精力恢复慢、生存压力最大，但也是奶龙"明知没理由仍决定替别人笑"的时刻。玩法压力和主题情绪同步，玩家在难熬中体会角色心境。</div>
+  </div>
+  <div class="principle">
+    <div class="ico">4</div>
+    <div class="txt"><strong>采集碎片 = 理解他人的实感</strong>玩家主动去观察不同人群、收集他们的情绪碎片，这个过程本身就是"倾听"。比 NPC 念台词"你要理解别人"有效一百倍。</div>
+  </div>
+  <div class="principle">
+    <div class="ico">5</div>
+    <div class="txt"><strong>不致命 = 不审判</strong>精力耗尽只是强制休息一天，不死亡、不扣永久成长、不弹道德提示。失败是"你累了歇歇"，不是"你做错了"。</div>
+  </div>
+  <div class="principle">
+    <div class="ico">6</div>
+    <div class="txt"><strong>终局选择权不变</strong>暖冬末阶段开放终局选择：玩家自己决定奶龙最终用什么方式陪伴世界——这是操作选择，不是过场旁白宣布。</div>
+  </div>
+
+  <div class="callout">
+    <strong>一句话检验标准不变：</strong>如果某段内容删掉后玩家觉得"少了点意思"而不是"少被教育了一段"，那段内容就是对的。生存机制删掉后游戏不好玩了——所以它是"有意思"，不是"说教"。
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">4</span>技术栈更新</h2>
+
+  <p>饥荒式改造对技术栈的影响：需要<strong>程序化生成、TileMap、寻路、状态机</strong>能力，这些 Godot 全部原生支持且优秀，进一步确认首选地位。</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:120px">引擎</th>
+        <th>饥荒式适配度</th>
+        <th class="center" style="width:70px">推荐度</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Godot 4</strong></td>
+        <td>TileMap/TileSet 原生强大；NavigationServer 内置 A*寻路；FastNoiseLite 库支持程序化地形；2D 场景切换流畅；GDScript 快速迭代适合 roguelike 调参</td>
+        <td class="center"><span class="badge rec">首选</span></td>
+      </tr>
+      <tr>
+        <td><strong>Cocos Creator 3</strong></td>
+        <td>2D 能力够用；有 TileMap 组件但不如 Godot 原生；程序化生成需自写；微信小程序分发仍是独特优势</td>
+        <td class="center"><span class="badge alt">备选</span></td>
+      </tr>
+      <tr>
+        <td><strong>Unity</strong></td>
+        <td>Tilemap + NavMesh 完整；资产商店有现成程序化生成插件；但 2D 工作流不如 Godot 顺滑、体积大</td>
+        <td class="center"><span class="badge ok">可选</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="card tinted">
+    <h3>推荐策略不变，能力要求升级</h3>
+    <p><strong>主版本用 Godot 4</strong>，PC/移动端，享受最完整的程序化生成和 TileMap 体验。</p>
+    <p><strong>小程序试水版用 Cocos Creator 3</strong>，可简化为固定地图（不做程序化）的轻量体验版，用于社交传播引流。两者共享配置层和剧情脚本。</p>
+  </div>
+
+  <h3>新增技术依赖</h3>
+  <table>
+    <thead><tr><th style="width:140px">模块</th><th>选型</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><strong>程序化生成</strong></td><td>FastNoiseLite / 自写约束算法</td><td>噪声生成地形基底 + 功能区块约束放置</td></tr>
+      <tr><td><strong>寻路</strong></td><td>Godot NavigationServer / A*</td><td>NPC 移动、奶龙自动寻路到目标区域</td></tr>
+      <tr><td><strong>TileMap</strong></td><td>Godot TileMap + TileSet</td><td>城市地形铺设、碰撞层、装饰层分离</td></tr>
+      <tr><td><strong>状态机</strong></td><td>强化 FSM / 行为树</td><td>奶龙状态（精力档位×情绪档位×季节）组合管理</td></tr>
+      <tr><td><strong>存档（双层）</strong></td><td>单局存档 + Meta 成长存档</td><td>单局可中断续玩；Meta 存档跨局永久保留形象/心态</td></tr>
+      <tr><td><strong>数据驱动</strong></td><td>JSON 配置 + 噪声种子</td><td>每局地图存噪声种子，可复现/分享特定地图</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2><span class="num">5</span>软件架构设计（更新版）</h2>
+
+  <p>游戏系统层从 8 系统扩展到 <strong>12 系统</strong>，新增生存/时间/世界生成/采集制作四个核心系统。架构原则不变：数据驱动 + 系统解耦 + 事件总线零直接引用。</p>
+
+  <div class="arch-svg">
+    <svg viewBox="0 0 680 670" width="100%" role="img">
+      <title>奶龙游戏软件架构分层图（生存探索版）</title>
+      <desc>六层架构，游戏系统层扩展为12系统</desc>
+      <text x="340" y="25" text-anchor="middle" font-size="15" font-weight="500" fill="#3C3489" font-family="sans-serif">奶龙游戏 · 软件架构分层设计（生存探索版）</text>
+      <rect x="40" y="45" width="600" height="80" rx="12" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.5"/>
+      <text x="60" y="62" font-size="13" font-weight="500" fill="#3C3489" font-family="sans-serif">表现层 Presentation</text>
+      <rect x="60" y="78" width="125" height="36" rx="6" fill="#CECBF6" stroke="#7F77DD" stroke-width="0.5"/>
+      <text x="122" y="96" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#26215C" font-family="sans-serif">UI 框架</text>
+      <rect x="205" y="78" width="125" height="36" rx="6" fill="#CECBF6" stroke="#7F77DD" stroke-width="0.5"/>
+      <text x="267" y="96" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#26215C" font-family="sans-serif">动画系统</text>
+      <rect x="350" y="78" width="125" height="36" rx="6" fill="#CECBF6" stroke="#7F77DD" stroke-width="0.5"/>
+      <text x="412" y="96" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#26215C" font-family="sans-serif">音效系统</text>
+      <rect x="495" y="78" width="125" height="36" rx="6" fill="#CECBF6" stroke="#7F77DD" stroke-width="0.5"/>
+      <text x="557" y="96" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#26215C" font-family="sans-serif">特效系统</text>
+      <rect x="40" y="140" width="600" height="160" rx="12" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.5"/>
+      <text x="60" y="157" font-size="13" font-weight="500" fill="#3C3489" font-family="sans-serif">游戏系统层 Game Systems（12 系统 · 核心业务）</text>
+      <rect x="60" y="173" width="125" height="36" rx="6" fill="#AFA9EC" stroke="#534AB7" stroke-width="0.5"/>
+      <text x="122" y="191" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#26215C" font-family="sans-serif">经营系统</text>
+      <rect x="205" y="173" width="125" height="36" rx="6" fill="#D85A30" stroke="#993C1D" stroke-width="0.5"/>
+      <text x="267" y="191" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#fff" font-family="sans-serif">生存系统 ✦</text>
+      <rect x="350" y="173" width="125" height="36" rx="6" fill="#D85A30" stroke="#993C1D" stroke-width="0.5"/>
+      <text x="412" y="191" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#fff" font-family="sans-serif">时间系统 ✦</text>
+      <rect x="495" y="173" width="125" height="36" rx="6" fill="#D85A30" stroke="#993C1D" stroke-width="0.5"/>
+      <text x="557" y="191" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#fff" font-family="sans-serif">世界生成 ✦</text>
+      <rect x="60" y="218" width="125" height="36" rx="6" fill="#AFA9EC" stroke="#534AB7" stroke-width="0.5"/>
+      <text x="122" y="236" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#26215C" font-family="sans-serif">Buff 系统</text>
+      <rect x="205" y="218" width="125" height="36" rx="6" fill="#D85A30" stroke="#993C1D" stroke-width="0.5"/>
+      <text x="267" y="236" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#fff" font-family="sans-serif">采集制作 ✦</text>
+      <rect x="350" y="218" width="125" height="36" rx="6" fill="#AFA9EC" stroke="#534AB7" stroke-width="0.5"/>
+      <text x="412" y="236" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#26215C" font-family="sans-serif">解谜系统</text>
+      <rect x="495" y="218" width="125" height="36" rx="6" fill="#AFA9EC" stroke="#534AB7" stroke-width="0.5"/>
+      <text x="557" y="236" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#26215C" font-family="sans-serif">剧情系统</text>
+      <rect x="60" y="263" width="125" height="36" rx="6" fill="#AFA9EC" stroke="#534AB7" stroke-width="0.5"/>
+      <text x="122" y="281" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#26215C" font-family="sans-serif">地图系统</text>
+      <rect x="205" y="263" width="125" height="36" rx="6" fill="#AFA9EC" stroke="#534AB7" stroke-width="0.5"/>
+      <text x="267" y="281" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#26215C" font-family="sans-serif">数值系统</text>
+      <rect x="350" y="263" width="125" height="36" rx="6" fill="#AFA9EC" stroke="#534AB7" stroke-width="0.5"/>
+      <text x="412" y="281" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#26215C" font-family="sans-serif">作品系统</text>
+      <rect x="495" y="263" width="125" height="36" rx="6" fill="#AFA9EC" stroke="#534AB7" stroke-width="0.5"/>
+      <text x="557" y="281" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#26215C" font-family="sans-serif">活动系统</text>
+      <rect x="40" y="315" width="600" height="80" rx="12" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+      <text x="60" y="332" font-size="13" font-weight="500" fill="#444441" font-family="sans-serif">核心框架层 Core Framework</text>
+      <rect x="60" y="348" width="85" height="36" rx="6" fill="#D3D1C7" stroke="#888780" stroke-width="0.5"/>
+      <text x="103" y="366" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#2C2C2A" font-family="sans-serif">事件总线</text>
+      <rect x="155" y="348" width="85" height="36" rx="6" fill="#D3D1C7" stroke="#888780" stroke-width="0.5"/>
+      <text x="198" y="366" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#2C2C2A" font-family="sans-serif">状态机</text>
+      <rect x="250" y="348" width="85" height="36" rx="6" fill="#D3D1C7" stroke="#888780" stroke-width="0.5"/>
+      <text x="293" y="366" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#2C2C2A" font-family="sans-serif">双层存档</text>
+      <rect x="345" y="348" width="85" height="36" rx="6" fill="#D3D1C7" stroke="#888780" stroke-width="0.5"/>
+      <text x="388" y="366" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#2C2C2A" font-family="sans-serif">本地化</text>
+      <rect x="440" y="348" width="85" height="36" rx="6" fill="#D3D1C7" stroke="#888780" stroke-width="0.5"/>
+      <text x="483" y="366" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#2C2C2A" font-family="sans-serif">配置管理</text>
+      <rect x="535" y="348" width="85" height="36" rx="6" fill="#D3D1C7" stroke="#888780" stroke-width="0.5"/>
+      <text x="578" y="366" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#2C2C2A" font-family="sans-serif">资源管理</text>
+      <rect x="40" y="405" width="600" height="75" rx="12" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+      <text x="60" y="422" font-size="13" font-weight="500" fill="#444441" font-family="sans-serif">引擎层 Engine</text>
+      <rect x="60" y="438" width="170" height="36" rx="6" fill="#B4B2A9" stroke="#5F5E5A" stroke-width="0.5"/>
+      <text x="145" y="456" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#2C2C2A" font-family="sans-serif">Godot 4（推荐）</text>
+      <rect x="255" y="438" width="170" height="36" rx="6" fill="#D3D1C7" stroke="#888780" stroke-width="0.5"/>
+      <text x="340" y="456" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#2C2C2A" font-family="sans-serif">Cocos Creator 3</text>
+      <rect x="450" y="438" width="170" height="36" rx="6" fill="#D3D1C7" stroke="#888780" stroke-width="0.5"/>
+      <text x="535" y="456" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#2C2C2A" font-family="sans-serif">Unity</text>
+      <rect x="40" y="490" width="600" height="75" rx="12" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+      <text x="60" y="507" font-size="13" font-weight="500" fill="#444441" font-family="sans-serif">平台层 Platform</text>
+      <rect x="60" y="523" width="85" height="36" rx="6" fill="#D3D1C7" stroke="#888780" stroke-width="0.5"/>
+      <text x="103" y="541" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#2C2C2A" font-family="sans-serif">Windows</text>
+      <rect x="155" y="523" width="85" height="36" rx="6" fill="#D3D1C7" stroke="#888780" stroke-width="0.5"/>
+      <text x="198" y="541" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#2C2C2A" font-family="sans-serif">macOS</text>
+      <rect x="250" y="523" width="85" height="36" rx="6" fill="#D3D1C7" stroke="#888780" stroke-width="0.5"/>
+      <text x="293" y="541" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#2C2C2A" font-family="sans-serif">iOS</text>
+      <rect x="345" y="523" width="85" height="36" rx="6" fill="#D3D1C7" stroke="#888780" stroke-width="0.5"/>
+      <text x="388" y="541" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#2C2C2A" font-family="sans-serif">Android</text>
+      <rect x="440" y="523" width="85" height="36" rx="6" fill="#D3D1C7" stroke="#888780" stroke-width="0.5"/>
+      <text x="483" y="541" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#2C2C2A" font-family="sans-serif">Web</text>
+      <rect x="535" y="523" width="85" height="36" rx="6" fill="#D3D1C7" stroke="#888780" stroke-width="0.5"/>
+      <text x="578" y="541" text-anchor="middle" dominant-baseline="central" font-size="12" fill="#2C2C2A" font-family="sans-serif">微信小程序</text>
+      <rect x="40" y="575" width="600" height="75" rx="12" fill="#F1EFE8" stroke="#5F5E5A" stroke-width="0.5"/>
+      <text x="60" y="592" font-size="13" font-weight="500" fill="#444441" font-family="sans-serif">工具层 Tooling</text>
+      <rect x="60" y="608" width="170" height="36" rx="6" fill="#D3D1C7" stroke="#888780" stroke-width="0.5"/>
+      <text x="145" y="626" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#2C2C2A" font-family="sans-serif">关卡编辑器</text>
+      <rect x="255" y="608" width="170" height="36" rx="6" fill="#D3D1C7" stroke="#888780" stroke-width="0.5"/>
+      <text x="340" y="626" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#2C2C2A" font-family="sans-serif">地图生成调试器</text>
+      <rect x="450" y="608" width="170" height="36" rx="6" fill="#D3D1C7" stroke="#888780" stroke-width="0.5"/>
+      <text x="535" y="626" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#2C2C2A" font-family="sans-serif">数值平衡工具</text>
+    </svg>
+  </div>
+  <p style="font-size:12px;color:var(--text-mute);text-align:center;margin-top:-8px"><span class="badge new">✦ 新增</span> 生存 / 时间 / 世界生成 / 采集制作 为饥荒式改造新增的核心系统，图中标红</p>
+
+  <h3>新增四系统职责</h3>
+  <div class="grid2">
+    <div class="card coral">
+      <h3>生存系统</h3>
+      <p>精力值 + 情绪值的双轴管理。精力按行动消耗、按休息恢复；情绪按社会反馈增减。低状态触发 debuff，耗尽触发强制休息。与时间系统联动（夜晚恢复效率、季节影响消耗速率）。</p>
+    </div>
+    <div class="card coral">
+      <h3>时间系统</h3>
+      <p>昼夜四段循环（清晨/白天/黄昏/夜晚）+ 季节推进。驱动精力恢复节奏、NPC 出没规律、采集可用窗口。每段时段有独立的全局 modifier，其他系统订阅时段切换事件。</p>
+    </div>
+    <div class="card coral">
+      <h3>世界生成系统</h3>
+      <p>每局读取噪声种子，生成城市地形（TileMap 数据）+ 功能区块布局 + NPC 分布 + 碎片掉落点。生成结果存入单局存档，保证同一种子可复现。约束算法保证六功能区域可达且平衡。</p>
+    </div>
+    <div class="card coral">
+      <h3>采集制作系统</h3>
+      <p>情绪碎片的掉落、拾取、库存管理；作品配方表（碎片组合 → 作品类型）；制作动作触发作品系统。碎片库存是单局资源，不跨局继承。</p>
+    </div>
+  </div>
+
+  <h3>日常循环（更新版）</h3>
+  <div class="flow">
+    <span class="step">清晨·规划路线</span><span class="arr">→</span>
+    <span class="step">白天·外出采集+观察</span><span class="arr">→</span>
+    <span class="step">黄昏·赶路返家</span><span class="arr">→</span>
+    <span class="step">夜晚·休息+创作+发布</span><span class="arr">→</span>
+    <span class="step">精力/情绪结算</span><span class="arr">→</span>
+    <span class="step">日终·Buff减天+评论</span><span class="arr">→</span>
+    <span class="step">季节推进</span>
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">6</span>可优化点（更新版）</h2>
+
+  <div class="card coral">
+    <h3>① 生存压力与主题的平衡</h3>
+    <p><strong>风险：</strong>精力/情绪压力太重，玩家疲于奔命，感受不到"传播善意"的温暖；太轻则形同虚设，没有饥荒式紧迫感。</p>
+    <p><strong>优化：</strong>精力耗尽<strong>不致命</strong>（只强制休息一天），但会损失行动机会——制造"心疼奶龙"而非"惩罚玩家"的感受。寒冬阶段压力最大但作品收益翻倍，让压力和回报挂钩。提供"简单/普通/硬核"三档精力消耗速率，默认普通。</p>
+  </div>
+
+  <div class="card amber">
+    <h3>② 程序化地图的可读性</h3>
+    <p><strong>风险：</strong>随机地图布局混乱，玩家找不到功能区，探索变成迷路。</p>
+    <p><strong>优化：</strong>功能区域用<strong>地标式生成</strong>——每个区域有独特视觉地标（办公楼高塔、公园大树、车站招牌），远处可见。地图边缘留"区域指示牌"。Mini-map 标注已发现区域。保证家始终在地图中心附近，返家路线清晰。</p>
+  </div>
+
+  <div class="card amber">
+    <h3>③ 单局与跨局的平衡</h3>
+    <p><strong>风险：</strong>跨局成长太强导致后期碾压，失去生存压力；太弱则重开没成就感。</p>
+    <p><strong>优化：</strong>跨局只继承<strong>形象/心态/解锁的内容</strong>（新作品配方、新地图区域类型、新 NPC），不继承数值。每局金钱/人气/碎片重置。后期局的内容丰富度提升（更多碎片类型、更大地图），但生存压力不降——用"内容更多"而非"更强"来奖励重玩。</p>
+  </div>
+
+  <div class="card amber">
+    <h3>④ 采集碎片的经济闭环</h3>
+    <p><strong>风险：</strong>碎片类型太多导致库存管理繁琐；太少则制作配方单一。</p>
+    <p><strong>优化：</strong>初期 5 种碎片（对应五大社会地点），每阶段解锁 1-2 种新碎片，总量控制在 12 种以内。库存自动堆叠，制作界面只显示当前可制作的配方。稀有碎片（如"深夜孤独"）只在特定时段/季节出现，制造采集目标感。</p>
+  </div>
+
+  <div class="card coral">
+    <h3>⑤ 原有问题的延续处理</h3>
+    <ul>
+      <li><strong>流量陷阱：</strong>普通微笑后期仍有专属情境价值（低能量陪伴类碎片只有普通微笑能采集）</li>
+      <li><strong>人气防压缩：</strong>阶段软上限 + 里程碑强制，人气达标后转化率骤降</li>
+      <li><strong>Buff 可选性：</strong>无 Buff 通关模拟验证；寒冬季节 Buff 价值最高但不必需</li>
+      <li><strong>地图职能：</strong>程序化生成时按职能矩阵约束，每个功能区只产出对应资源</li>
+      <li><strong>终局选择权：</strong>暖冬末阶段开放玩家操作选择，非过场旁白</li>
+    </ul>
+  </div>
+
+  <div class="card tinted">
+    <h3>⑥ 技术架构新增优化</h3>
+    <ul>
+      <li><strong>地图种子可分享：</strong>每局存噪声种子，玩家可分享"这个地图好玩"的种子码，社区传播</li>
+      <li><strong>双层存档隔离：</strong>单局存档损坏不影响 Meta 成长存档，Meta 存档带版本迁移</li>
+      <li><strong>世界生成可复现：</strong>同一种子同布局，方便 bug 复现和分享特定地图</li>
+      <li><strong>时间系统事件化：</strong>昼夜/季节切换走事件总线，任何系统可订阅，新增系统零侵入</li>
+      <li><strong>碎片库存数据驱动：</strong>碎片类型和配方全外置 JSON，策划加新碎片不动代码</li>
+      <li><strong>地图生成调试器：</strong>工具层新增，可视化查看噪声图、区块分布、约束校验结果</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">7</span>开发路线建议</h2>
+
+  <table>
+    <thead><tr><th style="width:90px">阶段</th><th>目标</th><th>关键产出</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>原型期</strong></td>
+        <td>验证生存 + 采集 + 昼夜循环好不好玩</td>
+        <td>固定小地图、精力/昼夜跑通、采集制作 demo、一个解谜小游戏、占位美术</td>
+      </tr>
+      <tr>
+        <td><strong>世界生成</strong></td>
+        <td>程序化地图可玩</td>
+        <td>噪声生成 + 功能区块约束、地图种子系统、Mini-map、地标式生成</td>
+      </tr>
+      <tr>
+        <td><strong>垂直切片</strong></td>
+        <td>一个季节做到接近正式品质</td>
+        <td>阶段3完整（沉秋）、双层存档、正式美术音效、UI 定稿</td>
+      </tr>
+      <tr>
+        <td><strong>内容量产</strong></td>
+        <td>五季节全部内容</td>
+        <td>五阶段主线、12 种碎片及配方、五类解谜各 3-5 关、六功能区随机变体</td>
+      </tr>
+      <tr>
+        <td><strong>Roguelike 调优</strong></td>
+        <td>单局/跨局平衡</td>
+        <td>Meta 成长曲线、重开节奏、数值平衡工具跑模拟、地图种子分享</td>
+      </tr>
+      <tr>
+        <td><strong>多平台</strong></td>
+        <td>分发</td>
+        <td>Godot 主版本多平台导出、Cocos 小程序简化版、云存档（可选）</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout">
+    <strong>最该先验证的：</strong>原型期就跑通"白天采集 → 黄昏赶路 → 夜晚创作 → 第二天精力恢复"这个核心循环。如果这个循环不好玩，后面所有内容都白搭。饥荒的成功本质上就是它的昼夜采集循环让人上瘾——奶龙要先复制这个上瘾感，再叠加善意传播的主题层。
+  </div>
+</section>
+
+<footer>
+  奶龙游戏 · 生存探索经营方向技术架构 · 融合饥荒式机制 · 2026-12
+</footer>
+
+</div>
+</body>
+</html>

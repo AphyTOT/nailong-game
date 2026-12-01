@@ -1,0 +1,48 @@
+{
+  "comment": "作品配方 - 夜晚在家消耗碎片制作，产出人气",
+  "recipes": [
+    {
+      "id": "office_ad",
+      "name": "职场公益广告",
+      "need": { "tired": 2 },
+      "fame": 15,
+      "category": "work"
+    },
+    {
+      "id": "social_video",
+      "name": "社交短视频",
+      "need": { "polite": 2 },
+      "fame": 12,
+      "category": "work"
+    },
+    {
+      "id": "healing",
+      "name": "治愈作品",
+      "need": { "relax": 2 },
+      "fame": 18,
+      "category": "work"
+    },
+    {
+      "id": "emotional_long",
+      "name": "情感长视频",
+      "need": { "lonely": 2 },
+      "fame": 22,
+      "category": "work"
+    },
+    {
+      "id": "group_event",
+      "name": "集体活动",
+      "need": { "fest": 2 },
+      "fame": 14,
+      "category": "work"
+    },
+    {
+      "id": "warm_collection",
+      "name": "温暖合集",
+      "need": { "relax": 1, "lonely": 1 },
+      "fame": 28,
+      "category": "work"
+    }
+  ],
+  "inspired_event_multiplier": 1.5
+}

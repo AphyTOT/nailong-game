@@ -1,0 +1,59 @@
+{
+  "comment": "五阶段/季节 - 每阶段对应一个季节，影响全局机制",
+  "day_length_seconds": 100,
+  "phases_of_day": [
+    { "key": "morning", "name": "清晨", "start": 0, "end": 12, "overlay": "rgba(255,248,200,0.12)" },
+    { "key": "day", "name": "白天", "start": 12, "end": 50, "overlay": "rgba(255,255,255,0)" },
+    { "key": "dusk", "name": "黄昏", "start": 50, "end": 62, "overlay": "rgba(255,150,70,0.2)" },
+    { "key": "night", "name": "夜晚", "start": 62, "end": 100, "overlay": "rgba(12,12,50,0.5)", "default_length": 38 }
+  ],
+  "stages": [
+    {
+      "id": 1,
+      "name": "初生微笑",
+      "season": "萌春",
+      "mood": "只要我对大家微笑，大家就会开心",
+      "energy_drain_mul": 0.7,
+      "npc_friendliness": 1.2,
+      "comment": "教学期，精力消耗低，NPC友好"
+    },
+    {
+      "id": 2,
+      "name": "努力逗笑",
+      "season": "燥夏",
+      "mood": "发现有人配合大笑，却在笑完以后更累",
+      "energy_drain_mul": 1.0,
+      "fake_laugh_npc_ratio": 0.4,
+      "comment": "配合大笑NPC增多，情绪易掉"
+    },
+    {
+      "id": 3,
+      "name": "寻找表达",
+      "season": "沉秋",
+      "mood": "从怎样逗笑他们，转向怎样让他们真正松一口气",
+      "shard_drop_mul": 1.3,
+      "social_energy_cost_mul": 1.3,
+      "comment": "碎片掉率升，社交精力消耗高"
+    },
+    {
+      "id": 4,
+      "name": "狂笑改造",
+      "season": "寒冬",
+      "mood": "明知没有理由，仍决定先替别人笑出来",
+      "regen_mul": 0.7,
+      "night_debuff_mul": 1.5,
+      "big_laugh_fame_mul": 2.0,
+      "comment": "生存压力最大，但大笑类作品收益翻倍，主题高潮"
+    },
+    {
+      "id": 5,
+      "name": "把笑带出去",
+      "season": "暖冬末",
+      "mood": "奶龙主动选择把喜悦分享给社会",
+      "energy_cap_bonus": 20,
+      "all_buff": true,
+      "ending_choice": true,
+      "comment": "开放终局选择，精力上限提升"
+    }
+  ]
+}

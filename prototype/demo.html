@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>奶龙 · 生存探索 demo v2</title>
+<style>
+  :root{
+    --accent:#534AB7; --accent-soft:#EEEDFE; --accent-mid:#AFA9EC;
+    --coral:#D85A30; --teal:#0F6E56; --amber:#BA7517; --pink:#D4537E;
+    --bg:#f7f6fb; --card:#fff; --text:#26215C; --soft:#5F5E5A; --border:#ECEBF3;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);display:flex;justify-content:center;padding:18px;min-height:100vh}
+  #game{background:var(--card);border-radius:14px;border:1px solid var(--border);padding:18px;max-width:680px;width:100%}
+  h1{font-size:17px;font-weight:600;margin-bottom:4px}
+  .sub{font-size:12px;color:var(--soft);margin-bottom:14px}
+  #hud{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+  .stat{flex:1;min-width:90px;background:var(--accent-soft);border-radius:8px;padding:6px 9px;border:1px solid var(--accent-mid)}
+  .stat .lbl{font-size:10px;color:var(--soft);display:flex;justify-content:space-between}
+  .stat .lbl b{color:var(--text);font-weight:600}
+  .bar{height:6px;border-radius:4px;background:rgba(0,0,0,.08);margin-top:3px;overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:4px;transition:width .15s}
+  .stat.e .bar i{background:var(--coral)}
+  .stat.m .bar i{background:var(--teal)}
+  .stat.f .bar i{background:var(--accent)}
+  #daybar{flex:1;min-width:120px;background:var(--accent-soft);border-radius:8px;padding:6px 9px;border:1px solid var(--accent-mid);font-size:12px;font-weight:600;color:var(--accent);text-align:center;display:flex;flex-direction:column;justify-content:center}
+  #daybar .ev{font-size:10px;color:var(--coral);font-weight:500;margin-top:2px}
+  canvas{display:block;border-radius:8px;background:#7ec850}
+  #inv{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+  .slot{display:flex;align-items:center;gap:3px;font-size:11px;color:var(--soft);background:var(--bg);padding:3px 7px;border-radius:6px}
+  .slot i{width:14px;height:14px;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:8px;font-style:normal;font-weight:600}
+  #items{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;min-height:24px}
+  .item{font-size:10px;color:var(--teal);background:#E1F5EE;border:1px solid #9FE1CB;padding:3px 7px;border-radius:6px}
+  #hint{margin-top:8px;font-size:12px;color:var(--accent);min-height:18px;font-weight:500}
+  .modal{position:fixed;inset:0;background:rgba(20,20,60,.5);display:none;align-items:center;justify-content:center;z-index:9}
+  .modal .box{background:#fff;border-radius:12px;padding:24px;max-width:440px;width:92%}
+  .modal h2{font-size:16px;margin-bottom:6px;color:var(--text)}
+  .tabs{display:flex;gap:6px;margin-bottom:12px}
+  .tab{padding:5px 14px;border-radius:6px;font-size:12px;cursor:pointer;border:1px solid var(--border);color:var(--soft)}
+  .tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .recipe{display:flex;align-items:center;justify-content:space-between;padding:9px 11px;border:1px solid var(--border);border-radius:8px;margin-bottom:7px;cursor:pointer;font-size:13px}
+  .recipe:hover{background:var(--accent-soft)}
+  .recipe.disabled{opacity:.4;cursor:not-allowed}
+  .recipe .rname{font-weight:600;color:var(--text)}
+  .recipe .ring{color:var(--soft);font-size:11px}
+  .recipe .rfame{color:var(--accent);font-weight:600;font-size:12px}
+  .btn{background:var(--accent);color:#fff;border:none;padding:8px 16px;border-radius:8px;font-size:13px;cursor:pointer;margin-top:8px}
+  .btn.ghost{background:transparent;color:var(--soft);border:1px solid var(--border)}
+  .close{float:right;cursor:pointer;color:var(--soft);font-size:18px}
+  .legend{font-size:11px;color:var(--soft);margin-top:6px;line-height:1.7}
+  .legend b{color:var(--text)}
+  .legend .k{display:inline-block;background:var(--accent-soft);border:1px solid var(--accent-mid);border-radius:4px;padding:0 5px;font-weight:600;color:var(--accent);font-size:10px}
+</style>
+</head>
+<body>
+<div id="game">
+  <h1>奶龙 · 生存探索 demo v2</h1>
+  <div class="sub">加了焦虑云、时机采集、每日事件、道具制作 — 有风险有奖励有策略了</div>
+  <div id="hud">
+    <div class="stat e"><div class="lbl"><span>精力</span><b id="val-energy">100</b></div><div class="bar"><i id="bar-energy" style="width:100%"></i></div></div>
+    <div class="stat m"><div class="lbl"><span>情绪</span><b id="val-mood">100</b></div><div class="bar"><i id="bar-mood" style="width:100%"></i></div></div>
+    <div class="stat f"><div class="lbl"><span>人气</span><b id="val-fame">0/100</b></div><div class="bar"><i id="bar-fame" style="width:0%"></i></div></div>
+    <div id="daybar"><div id="val-day">第1天 · 清晨</div><div class="ev" id="val-event"></div></div>
+  </div>
+  <canvas id="cv" width="640" height="480"></canvas>
+  <div id="inv"></div>
+  <div id="items"></div>
+  <div id="hint">WASD移动 · E拾取 · F笑驱散焦虑云 · 夜晚在家C创作</div>
+  <div class="legend">
+    <b>焦虑云</b>（灰色游荡体）碰到扣精力情绪，<span class="k">F</span> 笑驱散消耗10精力但掉碎片+情绪。<b>碎片</b>走近会充能闪烁，峰值时按<span class="k">E</span>完美双倍。<b>夜晚</b>有暗角视野缩小，外出掉情绪但出稀有孤独碎片。<b>道具</b>制作后本局永久生效。
+  </div>
+</div>
+
+<div class="modal" id="craft-modal">
+  <div class="box">
+    <h2>创作 <span class="close" onclick="document.getElementById('craft-modal').style.display='none'">×</span></h2>
+    <div class="tabs"><div class="tab active" onclick="setTab('work')">作品</div><div class="tab" onclick="setTab('item')">道具</div></div>
+    <div id="craft-list"></div>
+    <button class="btn ghost" onclick="document.getElementById('craft-modal').style.display='none'">取消</button>
+  </div>
+</div>
+
+<div class="modal" id="result-modal">
+  <div class="box">
+    <h2 id="result-title">通关</h2>
+    <p id="result-text" style="font-size:14px;color:var(--soft);margin-bottom:12px"></p>
+    <button class="btn" onclick="restart()">再来一局</button>
+  </div>
+</div>
+
+<script>
+const TILE=32, COLS=20, ROWS=15, W=COLS*TILE, H=ROWS*TILE;
+const T_GRASS=0,T_ROAD=1,T_HOME=2,T_OFFICE=3,T_PARK=4,T_STATION=5,T_SHOP=6,T_WALL=7;
+const SHARDS={
+  tired:{name:'疲惫的笑',color:'#5F9EA0',icon:'疲'},
+  polite:{name:'礼貌的客套',color:'#B8860B',icon:'礼'},
+  relax:{name:'真心的放松',color:'#3CB371',icon:'松'},
+  lonely:{name:'深夜的孤独',color:'#9370DB',icon:'独'},
+  fest:{name:'节日的热闹',color:'#DC143C',icon:'热'},
+};
+const RECIPES=[
+  {name:'职场公益广告',need:{tired:2},fame:15},
+  {name:'社交短视频',need:{polite:2},fame:12},
+  {name:'治愈作品',need:{relax:2},fame:18},
+  {name:'情感长视频',need:{lonely:2},fame:22},
+  {name:'集体活动',need:{fest:2},fame:14},
+  {name:'温暖合集',need:{relax:1,lonely:1},fame:28},
+];
+const ITEMS=[
+  {name:'录音笔',need:{tired:1,polite:1},desc:'采集精力-50%',key:'recorder'},
+  {name:'暖手宝',need:{lonely:1,relax:1},desc:'夜晚情绪不降',key:'warmer'},
+  {name:'笑气罐',need:{fest:2},desc:'笑驱散精力-50%',key:'laughgas'},
+];
+const DAY_LEN=100;
+const PHASES=[
+  {key:'morning',name:'清晨',start:0,end:12,overlay:'rgba(255,248,200,0.12)'},
+  {key:'day',name:'白天',start:12,end:50,overlay:'rgba(255,255,255,0)'},
+  {key:'dusk',name:'黄昏',start:50,end:62,overlay:'rgba(255,150,70,0.2)'},
+  {key:'night',name:'夜晚',start:62,end:100,overlay:'rgba(12,12,50,0.5)'},
+];
+const EVENTS=[
+  {name:'丰收日',desc:'碎片+1',fx:'bountiful'},
+  {name:'疲惫日',desc:'精力消耗+50%',fx:'tiring'},
+  {name:'节日',desc:'商店刷稀有碎片',fx:'festival'},
+  {name:'夜长',desc:'夜晚更久',fx:'longnight'},
+  {name:'灵感',desc:'创作人气+50%',fx:'inspired'},
+  {name:'晴朗',desc:'精力恢复+50%',fx:'sunny'},
+];
+
+let map=[],shards=[],enemies=[],floats=[],home={},player,game,paused=false,keys={},hintT=0,chargeShard=null,craftTab='work',nightLen=38;
+const ctx=document.getElementById('cv').getContext('2d');
+
+function reset(){
+  player={x:0,y:0,energy:100,mood:100,dir:'down',inv:{tired:0,polite:0,relax:0,lonely:0,fest:0},fame:0,tired:false,collapsed:false,invuln:false,items:{}};
+  game={day:1,t:0,phase:'morning',phaseName:'清晨',event:null};
+  nightLen=38;
+  genMap(); genEnemies(); rollEvent(true);
+  showHint('WASD移动 · E拾取 · F笑驱散 · 夜晚在家C创作');
+  paused=false;
+}
+
+function genMap(){
+  map=[];
+  for(let y=0;y<ROWS;y++){map[y]=[];for(let x=0;x<COLS;x++)map[y][x]=T_GRASS;}
+  for(let x=0;x<COLS;x++){map[0][x]=T_WALL;map[ROWS-1][x]=T_WALL;}
+  for(let y=0;y<ROWS;y++){map[y][0]=T_WALL;map[y][COLS-1]=T_WALL;}
+  let hx=Math.floor(COLS/2),hy=Math.floor(ROWS/2);
+  map[hy][hx]=T_HOME; home={x:hx,y:hy};
+  player.x=hx*TILE+TILE/2; player.y=hy*TILE+TILE/2;
+  for(let x=1;x<COLS-1;x++)map[hy][x]=T_ROAD;
+  for(let y=1;y<ROWS-1;y++)map[y][hx]=T_ROAD;
+  for(let i=0;i<7;i++)addRandomRoad(hx,hy);
+  placeBuilding(T_OFFICE,2);placeBuilding(T_PARK,2);placeBuilding(T_STATION,1);placeBuilding(T_SHOP,1);
+  genShards();
+}
+function addRandomRoad(hx,hy){
+  let x=hx,y=hy,dir=Math.floor(Math.random()*4);
+  for(let s=0;s<6;s++){
+    x+=Math.round(Math.cos(dir*Math.PI/2));y+=Math.round(Math.sin(dir*Math.PI/2));
+    if(x>0&&x<COLS-1&&y>0&&y<ROWS-1&&map[y][x]===T_GRASS)map[y][x]=T_ROAD;
+  }
+}
+function placeBuilding(type,count){
+  for(let c=0;c<count;c++)for(let tr=0;tr<60;tr++){
+    let x=2+Math.floor(Math.random()*(COLS-4)),y=2+Math.floor(Math.random()*(ROWS-4));
+    if(map[y][x]!==T_GRASS)continue;
+    if(!(map[y-1][x]===T_ROAD||map[y+1][x]===T_ROAD||map[y][x-1]===T_ROAD||map[y][x+1]===T_ROAD))continue;
+    map[y][x]=type;break;
+  }
+}
+function genShards(){
+  shards=[];
+  const types=['tired','polite','relax','fest'];
+  for(let i=0;i<14;i++)for(let tr=0;tr<30;tr++){
+    let x=1+Math.floor(Math.random()*(COLS-2)),y=1+Math.floor(Math.random()*(ROWS-2));
+    if(map[y][x]!==T_GRASS)continue;
+    shards.push({x:x*TILE+TILE/2,y:y*TILE+TILE/2,type:types[Math.floor(Math.random()*types.length)],picked:false,bob:Math.random()*6.28,charge:0});
+    break;
+  }
+}
+function genEnemies(){
+  enemies=[];
+  for(let i=0;i<4;i++)for(let tr=0;tr<30;tr++){
+    let x=1+Math.floor(Math.random()*(COLS-2)),y=1+Math.floor(Math.random()*(ROWS-2));
+    if(map[y][x]!==T_GRASS)continue;
+    if(Math.abs(x-home.x)<3&&Math.abs(y-home.y)<3)continue;
+    enemies.push({x:x*TILE+TILE/2,y:y*TILE+TILE/2,vx:0,vy:0,cd:0,dead:false,respawn:0,wobble:Math.random()*6.28});
+    break;
+  }
+}
+function rollEvent(silent){
+  game.event=EVENTS[Math.floor(Math.random()*EVENTS.length)];
+  nightLen = game.event.fx==='longnight'?55:38;
+  if(!silent){
+    document.getElementById('val-event').textContent='今日：'+game.event.name;
+    showHint('今日事件 — '+game.event.name+'：'+game.event.desc);
+  } else document.getElementById('val-event').textContent='今日：'+game.event.name;
+  if(game.event.fx==='festival'){
+    // 商店附近刷稀有碎片
+    for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++)if(map[y][x]===T_SHOP){
+      shards.push({x:x*TILE,y:(y-1)*TILE+TILE/2,type:'fest',picked:false,bob:0,charge:0});
+      shards.push({x:(x-1)*TILE+TILE/2,y:y*TILE+TILE/2,type:'fest',picked:false,bob:0,charge:0});
+    }
+  }
+}
+
+window.addEventListener('keydown',e=>{
+  let k=e.key.toLowerCase(); keys[k]=true;
+  if(k==='e')tryPick();
+  if(k==='f')tryLaugh();
+  if(k==='c')tryCraft();
+  if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();
+});
+window.addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;});
+
+function tryPick(){
+  if(!chargeShard)return;
+  let s=chargeShard;
+  let peak = s.charge>0.75||s.charge<0.1;
+  let bonus = peak?2:1;
+  if(game.event&&game.event.fx==='bountiful')bonus+=1;
+  s.picked=true; player.inv[s.type]+=bonus;
+  let cost = player.items.recorder?2.5:5;
+  player.energy=Math.max(0,player.energy-cost);
+  player.mood=Math.min(100,player.mood+3);
+  showHint((peak?'完美！':'')+'拾取「'+SHARDS[s.type].name+'」×'+bonus+' 精力-'+cost);
+  floatText('+'+bonus+(peak?' 完美':''),player.x,player.y-14,peak?'#FFD700':'#3CB371');
+  chargeShard=null;
+}
+function tryLaugh(){
+  if(player.energy<10){showHint('精力不足，笑不出来');return;}
+  let cost = player.items.laughgas?5:10;
+  player.energy-=cost;
+  for(let e of enemies){
+    if(e.dead)continue;
+    let dx=e.x-player.x,dy=e.y-player.y;
+    if(dx*dx+dy*dy<55*55){
+      e.dead=true; e.respawn=12;
+      let types=Object.keys(SHARDS); let t=types[Math.floor(Math.random()*types.length)];
+      player.inv[t]++; player.mood=Math.min(100,player.mood+6);
+      showHint('用笑驱散了焦虑云！获得「'+SHARDS[t].name+'」情绪+6');
+      floatText('驱散 +碎片',e.x,e.y,'#3CB371');
+      // 笑气扩散特效
+      for(let i=0;i<8;i++)floatText('ha',player.x+Math.cos(i)*20,player.y+Math.sin(i)*20,'#F4A8C8');
+      return;
+    }
+  }
+  showHint('附近没有焦虑云（需靠近）');
+}
+function tryCraft(){
+  if(game.phase!=='night'){showHint('只有夜晚才能创作');return;}
+  if(!atHome()){showHint('需要在家才能创作');return;}
+  openCraft();
+}
+function atHome(){let gx=Math.floor(player.x/TILE),gy=Math.floor(player.y/TILE);return map[gy]&&map[gy][gx]===T_HOME;}
+
+function openCraft(){
+  renderCraft();
+  document.getElementById('craft-modal').style.display='flex';
+}
+function setTab(t){craftTab=t;document.querySelectorAll('.tab').forEach(el=>el.classList.toggle('active',el.textContent===(t==='work'?'作品':'道具')));renderCraft();}
+function renderCraft(){
+  let html='';
+  let list = craftTab==='work'?RECIPES:ITEMS;
+  list.forEach((r,i)=>{
+    let can=true,ing='';
+    for(let k in r.need){ing+=SHARDS[k].name+'×'+r.need[k]+' '; if((player.inv[k]||0)<r.need[k])can=false;}
+    if(craftTab==='item'&&player.items[r.key])can=false;
+    let extra = craftTab==='work'?('<span class="rfame">人气+'+(game.event&&game.event.fx==='inspired'?Math.round(r.fame*1.5):r.fame)+'</span>'):('<span class="rfame">'+r.desc+'</span>');
+    html+='<div class="recipe'+(can?'':' disabled')+'" '+(can?'onclick="craft('+i+')"':'')+'><span class="rname">'+r.name+(craftTab==='item'&&player.items[r.key]?' ✓':'')+'</span><span class="ring">'+ing+'</span>'+extra+'</div>';
+  });
+  document.getElementById('craft-list').innerHTML=html;
+}
+function craft(i){
+  let r = craftTab==='work'?RECIPES[i]:ITEMS[i];
+  for(let k in r.need)player.inv[k]-=r.need[k];
+  if(craftTab==='work'){
+    let fame = game.event&&game.event.fx==='inspired'?Math.round(r.fame*1.5):r.fame;
+    player.fame+=fame; player.mood=Math.min(100,player.mood+5);
+    showHint('创作「'+r.name+'」 人气+'+fame);
+    floatText('+'+fame+'人气',player.x,player.y-14,'#534AB7');
+  } else {
+    player.items[r.key]=true;
+    showHint('制作了「'+r.name+'」'+r.desc);
+  }
+  document.getElementById('craft-modal').style.display='none';
+  if(player.fame>=100)gameWin();
+}
+
+function canWalk(px,py){let gx=Math.floor(px/TILE),gy=Math.floor(py/TILE);if(gx<0||gx>=COLS||gy<0||gy>=ROWS)return false;let t=map[gy][gx];return t===T_HOME||t===T_GRASS||t===T_ROAD;}
+
+let last=0;
+function loop(ts){
+  let dt=(ts-last)/1000;last=ts;if(dt>0.1)dt=0.1;
+  if(!paused){update(dt);updateEnemies(dt);updateFloats(dt);}
+  render();
+  requestAnimationFrame(loop);
+}
+
+function update(dt){
+  let drainMul = (game.event&&game.event.fx==='tiring')?1.5:1;
+  let regenMul = (game.event&&game.event.fx==='sunny')?1.5:1;
+  let spd=player.tired?58:95;
+  let dx=0,dy=0;
+  if(keys['w']||keys['arrowup'])dy=-1;
+  if(keys['s']||keys['arrowdown'])dy=1;
+  if(keys['a']||keys['arrowleft'])dx=-1;
+  if(keys['d']||keys['arrowright'])dx=1;
+  if(dx&&dy){dx*=0.707;dy*=0.707;}
+  let nx=player.x+dx*spd*dt,ny=player.y+dy*spd*dt;
+  if(canWalk(nx,player.y))player.x=nx;
+  if(canWalk(player.x,ny))player.y=ny;
+  if(dx<0)player.dir='left';else if(dx>0)player.dir='right';else if(dy<0)player.dir='up';else if(dy>0)player.dir='down';
+  let moving=dx||dy;
+  if(atHome()&&game.phase==='night'){player.energy=Math.min(100,player.energy+9*dt*regenMul);player.mood=Math.min(100,player.mood+4*dt);}
+  else if(atHome()){player.energy=Math.min(100,player.energy+5*dt*regenMul);}
+  else if(moving){player.energy=Math.max(0,player.energy-1.6*dt*drainMul);}
+  else{player.energy=Math.max(0,player.energy-0.4*dt*drainMul);}
+  player.tired=player.energy<30;
+  if(player.energy<=0&&!player.collapsed){
+    player.collapsed=true;
+    player.x=home.x*TILE+TILE/2;player.y=home.y*TILE+TILE/2;player.energy=35;player.mood=Math.max(0,player.mood-10);
+    showHint('奶龙累瘫了！被送回家休息 情绪-10');floatText('累瘫',player.x,player.y-14,'#D85A30');
+    setTimeout(()=>player.collapsed=false,2500);
+  }
+  // 时间
+  game.t+=dt;
+  if(game.t>=DAY_LEN){
+    game.t=0;game.day++;rollEvent(false);
+  }
+  // 夜晚更长
+  let curNight = game.event&&game.event.fx==='longnight'?55:38;
+  let phases = [
+    {key:'morning',name:'清晨',start:0,end:12},
+    {key:'day',name:'白天',start:12,end:50},
+    {key:'dusk',name:'黄昏',start:50,end:62},
+    {key:'night',name:'夜晚',start:62,end:100},
+  ];
+  for(let p of phases){if(game.t>=p.start&&game.t<p.end){game.phase=p.key;game.phaseName=p.name;break;}}
+  if(game.phase==='night'&&!atHome()&&!player.items.warmer)player.mood=Math.max(0,player.mood-2.5*dt);
+  // 夜晚随机生成孤独碎片
+  if(game.phase==='night'&&Math.random()<dt*0.3){
+    for(let tr=0;tr<10;tr++){
+      let x=1+Math.floor(Math.random()*(COLS-2)),y=1+Math.floor(Math.random()*(ROWS-2));
+      if(map[y][x]===T_GRASS){shards.push({x:x*TILE+TILE/2,y:y*TILE+TILE/2,type:'lonely',picked:false,bob:0,charge:0});break;}
+    }
+  }
+  // 采集充能
+  chargeShard=null;
+  let nd=999;
+  for(let s of shards){if(s.picked)continue;let dx2=s.x-player.x,dy2=s.y-player.y;let d=dx2*dx2+dy2*dy2;if(d<30*30&&d<nd){nd=d;chargeShard=s;}}
+  if(chargeShard)chargeShard.charge=(chargeShard.charge+dt*1.8)%1;
+  if(hintT>0){hintT-=dt;if(hintT<=0)document.getElementById('hint').textContent='';}
+}
+
+function updateEnemies(dt){
+  for(let e of enemies){
+    e.wobble+=dt*3;
+    if(e.dead){e.respawn-=dt;if(e.respawn<=0){e.dead=false;for(let tr=0;tr<20;tr++){let x=1+Math.floor(Math.random()*(COLS-2)),y=1+Math.floor(Math.random()*(ROWS-2));if(map[y][x]===T_GRASS&&Math.abs(x-home.x)>2){e.x=x*TILE+TILE/2;e.y=y*TILE+TILE/2;break;}}}continue;}
+    e.cd-=dt;
+    if(e.cd<=0){
+      e.cd=1.5+Math.random()*2;
+      if(Math.random()<0.35){let dx=player.x-e.x,dy=player.y-e.y;let d=Math.hypot(dx,dy);if(d>0&&d<200){e.vx=dx/d*45;e.vy=dy/d*45;}else{let a=Math.random()*6.28;e.vx=Math.cos(a)*35;e.vy=Math.sin(a)*35;}}
+      else{let a=Math.random()*6.28;e.vx=Math.cos(a)*30;e.vy=Math.sin(a)*30;}
+    }
+    let nx=e.x+e.vx*dt,ny=e.y+e.vy*dt;
+    if(canWalk(nx,e.y))e.x=nx;else e.vx*=-1;
+    if(canWalk(e.x,ny))e.y=ny;else e.vy*=-1;
+    let dx=e.x-player.x,dy=e.y-player.y;
+    if(dx*dx+dy*dy<18*18&&!player.invuln&&!player.collapsed){
+      player.energy=Math.max(0,player.energy-6);player.mood=Math.max(0,player.mood-6);
+      player.invuln=true;setTimeout(()=>player.invuln=false,900);
+      let d=Math.hypot(dx,dy);if(d>0){player.x-=dx/d*24;player.y-=dy/d*24;}
+      showHint('被焦虑云缠住！精力-6 情绪-6');floatText('-6',player.x,player.y-14,'#D85A30');
+    }
+  }
+}
+
+function floatText(txt,x,y,color){floats.push({txt,x,y,color,life:1.2});}
+function updateFloats(dt){for(let f of floats){f.y-=32*dt;f.life-=dt*0.9;}floats=floats.filter(f=>f.life>0);}
+
+function render(){
+  ctx.clearRect(0,0,W,H);
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++)drawTile(x,y,map[y][x]);
+  for(let s of shards){if(s.picked)continue;s.bob+=0.06;drawShard(s);}
+  for(let e of enemies)drawEnemy(e);
+  drawPlayer();
+  drawOverlay();
+  drawFloats();
+  drawNearHint();
+  updateHUD();
+}
+
+function drawTile(x,y,t){
+  let px=x*TILE,py=y*TILE;ctx.textAlign='center';
+  if(t===T_GRASS){ctx.fillStyle='#7ec850';ctx.fillRect(px,py,TILE,TILE);ctx.fillStyle='#6db842';ctx.fillRect(px+5,py+6,3,3);ctx.fillRect(px+20,py+14,3,3);}
+  else if(t===T_ROAD){ctx.fillStyle='#999';ctx.fillRect(px,py,TILE,TILE);ctx.fillStyle='#bbb';ctx.fillRect(px+15,py,2,TILE);ctx.fillRect(px,py+15,TILE,2);}
+  else if(t===T_HOME){ctx.fillStyle='#7ec850';ctx.fillRect(px,py,TILE,TILE);ctx.fillStyle='#9370DB';rr(px+3,py+3,26,26,4);ctx.fill();ctx.fillStyle='#fff';ctx.font='11px sans-serif';ctx.fillText('家',px+16,py+20);}
+  else if(t===T_OFFICE){ctx.fillStyle='#7ec850';ctx.fillRect(px,py,TILE,TILE);ctx.fillStyle='#5F9EA0';rr(px+3,py+3,26,26,4);ctx.fill();ctx.fillStyle='#fff';ctx.font='9px sans-serif';ctx.fillText('办公',px+16,py+20);}
+  else if(t===T_PARK){ctx.fillStyle='#7ec850';ctx.fillRect(px,py,TILE,TILE);ctx.fillStyle='#3CB371';ctx.beginPath();ctx.arc(px+16,py+16,11,0,6.3);ctx.fill();ctx.fillStyle='#fff';ctx.font='9px sans-serif';ctx.fillText('公园',px+16,py+20);}
+  else if(t===T_STATION){ctx.fillStyle='#7ec850';ctx.fillRect(px,py,TILE,TILE);ctx.fillStyle='#B8860B';rr(px+3,py+3,26,26,4);ctx.fill();ctx.fillStyle='#fff';ctx.font='9px sans-serif';ctx.fillText('车站',px+16,py+20);}
+  else if(t===T_SHOP){ctx.fillStyle='#7ec850';ctx.fillRect(px,py,TILE,TILE);ctx.fillStyle='#FF8C00';rr(px+3,py+3,26,26,4);ctx.fill();ctx.fillStyle='#fff';ctx.font='9px sans-serif';ctx.fillText('商店',px+16,py+20);}
+  else if(t===T_WALL){ctx.fillStyle='#555';ctx.fillRect(px,py,TILE,TILE);ctx.fillStyle='#444';ctx.fillRect(px+2,py+2,28,28);}
+}
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+
+function drawShard(s){
+  let yoff=Math.sin(s.bob)*3;let c=SHARDS[s.type].color;
+  let glow = s===chargeShard;
+  let peak = glow&&(s.charge>0.75||s.charge<0.1);
+  ctx.save();ctx.translate(s.x,s.y+yoff);
+  ctx.globalAlpha=glow?0.45:0.2;ctx.fillStyle=peak?'#FFD700':c;ctx.beginPath();ctx.arc(0,0,peak?16:13,0,6.3);ctx.fill();ctx.globalAlpha=1;
+  ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(8,0);ctx.lineTo(0,8);ctx.lineTo(-8,0);ctx.closePath();ctx.fill();
+  if(peak){ctx.strokeStyle='#FFD700';ctx.lineWidth=2;}else{ctx.strokeStyle='rgba(255,255,255,0.6)';ctx.lineWidth=1;}
+  ctx.stroke();
+  ctx.fillStyle='#fff';ctx.font='8px sans-serif';ctx.textAlign='center';ctx.fillText(SHARDS[s.type].icon,0,3);
+  ctx.restore();
+}
+
+function drawEnemy(e){
+  if(e.dead)return;
+  ctx.save();ctx.translate(e.x,e.y);
+  let r=10+Math.sin(e.wobble)*2;
+  ctx.globalAlpha=0.3;ctx.fillStyle='#666';ctx.beginPath();ctx.arc(0,0,r+4,0,6.3);ctx.fill();ctx.globalAlpha=1;
+  ctx.fillStyle='#888';ctx.beginPath();ctx.arc(0,0,r,0,6.3);ctx.fill();
+  ctx.fillStyle='#555';ctx.beginPath();ctx.arc(-3,-2,3,0,6.3);ctx.fill();ctx.beginPath();ctx.arc(3,-2,3,0,6.3);ctx.fill();
+  ctx.strokeStyle='#333';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-4,4);ctx.lineTo(4,4);ctx.stroke();
+  // 触手
+  ctx.strokeStyle='rgba(100,100,100,0.6)';ctx.lineWidth=2;
+  for(let i=0;i<4;i++){let a=i*1.57+e.wobble*0.5;ctx.beginPath();ctx.moveTo(Math.cos(a)*r,Math.sin(a)*r);ctx.lineTo(Math.cos(a)*(r+5),Math.sin(a)*(r+5));ctx.stroke();}
+  ctx.restore();
+}
+
+function drawPlayer(){
+  let x=player.x,y=player.y;
+  if(player.invuln&&Math.floor(Date.now()/80)%2)return; // 闪烁
+  ctx.fillStyle='rgba(0,0,0,0.18)';ctx.beginPath();ctx.ellipse(x,y+11,10,4,0,0,6.3);ctx.fill();
+  // 情绪高光晕
+  if(player.mood>80){ctx.globalAlpha=0.25;ctx.fillStyle='#F4A8C8';ctx.beginPath();ctx.arc(x,y,16,0,6.3);ctx.fill();ctx.globalAlpha=1;}
+  ctx.fillStyle=player.tired?'#D8A0D0':'#F4A8C8';ctx.beginPath();ctx.arc(x,y,11,0,6.3);ctx.fill();
+  ctx.strokeStyle='#C060A0';ctx.lineWidth=1.5;ctx.stroke();
+  let ex=0,ey=0;
+  if(player.dir==='left')ex=-2;else if(player.dir==='right')ex=2;else if(player.dir==='up')ey=-2;else ey=1;
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x-3.5+ex,y-2+ey,2.6,0,6.3);ctx.fill();ctx.beginPath();ctx.arc(x+3.5+ex,y-2+ey,2.6,0,6.3);ctx.fill();
+  ctx.fillStyle='#333';ctx.beginPath();ctx.arc(x-3.5+ex,y-2+ey,1.3,0,6.3);ctx.fill();ctx.beginPath();ctx.arc(x+3.5+ex,y-2+ey,1.3,0,6.3);ctx.fill();
+  ctx.strokeStyle='#A04080';ctx.lineWidth=1.3;
+  if(player.tired){ctx.beginPath();ctx.moveTo(x-3,y+4);ctx.lineTo(x+3,y+4);ctx.stroke();}
+  else{ctx.beginPath();ctx.arc(x,y+2,3,0.15,Math.PI-0.15);ctx.stroke();}
+  if(player.energy<20){ctx.fillStyle='rgba(255,255,255,0.85)';ctx.font='10px sans-serif';ctx.textAlign='center';ctx.fillText('z',x+9,y-9);}
+}
+
+function drawOverlay(){
+  for(let p of PHASES){if(game.t>=p.start&&game.t<p.end){if(p.overlay!=='rgba(255,255,255,0)'){ctx.fillStyle=p.overlay;ctx.fillRect(0,0,W,H);}break;}}
+  // 夜晚暗角
+  if(game.phase==='night'){
+    let g=ctx.createRadialGradient(player.x,player.y,50,player.x,player.y,280);
+    g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,20,0.6)');
+    ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  }
+}
+
+function drawFloats(){
+  ctx.textAlign='center';
+  for(let f of floats){ctx.globalAlpha=Math.min(1,f.life);ctx.fillStyle=f.color;ctx.font='bold 12px sans-serif';ctx.fillText(f.txt,f.x,f.y);}
+  ctx.globalAlpha=1;
+}
+
+function drawNearHint(){
+  ctx.textAlign='center';
+  if(chargeShard){tip('按 E 拾取'+(chargeShard.charge>0.75||chargeShard.charge<0.1?' · 完美时机!':''),player.x,player.y-22);return;}
+  for(let e of enemies){if(e.dead)continue;let dx=e.x-player.x,dy=e.y-player.y;if(dx*dx+dy*dy<55*55){tip('按 F 笑驱散',player.x,player.y-22);return;}}
+  if(atHome()&&game.phase==='night')tip('按 C 创作作品/道具',player.x,player.y-22);
+  else if(atHome())tip('在家恢复精力',player.x,player.y-22);
+}
+function tip(msg,x,y){ctx.font='11px sans-serif';let w=ctx.measureText(msg).width+14;ctx.fillStyle='rgba(20,20,60,0.82)';rr(x-w/2,y-12,w,18,4);ctx.fill();ctx.fillStyle='#fff';ctx.fillText(msg,x,y+1);}
+
+function updateHUD(){
+  document.getElementById('bar-energy').style.width=player.energy+'%';
+  document.getElementById('bar-mood').style.width=player.mood+'%';
+  document.getElementById('bar-fame').style.width=Math.min(100,player.fame)+'%';
+  document.getElementById('val-energy').textContent=Math.round(player.energy);
+  document.getElementById('val-mood').textContent=Math.round(player.mood);
+  document.getElementById('val-fame').textContent=player.fame+'/100';
+  document.getElementById('val-day').textContent='第'+game.day+'天 · '+game.phaseName;
+  let inv='';
+  for(let k in SHARDS)inv+='<span class="slot"><i style="background:'+SHARDS[k].color+'">'+SHARDS[k].icon+'</i>'+SHARDS[k].name.slice(0,2)+(player.inv[k]||0)+'</span>';
+  document.getElementById('inv').innerHTML=inv;
+  let its='';
+  for(let it of ITEMS)if(player.items[it.key])its+='<span class="item">'+it.name+' '+it.desc+'</span>';
+  document.getElementById('items').innerHTML=its||'<span style="font-size:10px;color:var(--soft)">道具栏空（夜晚在家制作）</span>';
+}
+
+function showHint(msg){document.getElementById('hint').textContent=msg;hintT=3.5;}
+function gameWin(){
+  document.getElementById('result-title').textContent='通关！';
+  document.getElementById('result-text').textContent='奶龙用 '+game.day+' 天积累了 '+player.fame+' 人气，把善意传递了出去。';
+  document.getElementById('result-modal').style.display='flex';paused=true;
+}
+function restart(){document.getElementById('result-modal').style.display='none';document.getElementById('craft-modal').style.display='none';reset();}
+
+reset();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
