@@ -42,8 +42,3 @@ nailong-game/
 1. 安装 [Godot 4.x](https://godotengine.org/)
 2. clone 本仓库
 3. 用 Godot 打开 `src/project.godot`（待生成）
-4. 玩原型：浏览器打开 `prototype/demo.html`
-
-## 协作
-
-详见 [CONTRIBUTING.md](CONTRIBUTING.md)。核心：各自开分支 → 提交 PR → 互相 review → 合并。
