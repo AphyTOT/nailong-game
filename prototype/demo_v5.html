@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>奶龙 · 三幕玩法 + 地图 demo v5</title>
+<style>
+  :root{
+    --accent:#534AB7; --accent-soft:#EEEDFE; --accent-mid:#AFA9EC;
+    --coral:#D85A30; --teal:#0F6E56; --amber:#BA7517; --pink:#D4537E; --gold:#E6A817; --warm:#F4C542;
+    --bg:#eef0f6; --card:#fff; --text:#26215C; --soft:#5F5E5A; --border:#ECEBF3;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);display:flex;justify-content:center;padding:16px;min-height:100vh}
+  #game{background:var(--card);border-radius:14px;border:1px solid var(--border);padding:16px;max-width:680px;width:100%}
+  h1{font-size:17px;font-weight:600;margin-bottom:2px}
+  .sub{font-size:12px;color:var(--soft);margin-bottom:12px}
+  #hud{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+  .stat{flex:1;min-width:84px;background:var(--accent-soft);border-radius:8px;padding:6px 9px;border:1px solid var(--accent-mid)}
+  .stat .lbl{font-size:10px;color:var(--soft);display:flex;justify-content:space-between}
+  .stat .lbl b{color:var(--text);font-weight:600}
+  .bar{height:6px;border-radius:4px;background:rgba(0,0,0,.08);margin-top:3px;overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:4px;transition:width .15s}
+  .stat.e .bar i{background:var(--coral)}
+  .stat.m .bar i{background:var(--teal)}
+  .stat.w .bar i{background:var(--gold)}
+  #actbar{flex:1;min-width:120px;background:var(--accent-soft);border-radius:8px;padding:6px 9px;border:1px solid var(--accent-mid);font-size:12px;font-weight:600;color:var(--accent);text-align:center;display:flex;flex-direction:column;justify-content:center}
+  #actbar .ev{font-size:10px;color:var(--coral);font-weight:500;margin-top:2px}
+  #cvwrap{position:relative}
+  canvas#cv{display:block;border-radius:8px;background:#7ec850;width:100%;touch-action:none}
+  #dpad{margin-top:8px;display:flex;justify-content:center;gap:4px;align-items:center}
+  .dbtn{width:52px;height:40px;border:1px solid var(--accent-mid);background:var(--accent-soft);color:var(--accent);border-radius:8px;font-size:16px;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none}
+  .dbtn:active{background:var(--accent);color:#fff;transform:scale(.94)}
+  #hint{margin-top:8px;font-size:12px;color:var(--accent);min-height:18px;font-weight:500}
+  #story{margin-top:4px;font-size:12px;color:var(--soft);min-height:16px;line-height:1.6}
+  .legend{font-size:11px;color:var(--soft);margin-top:8px;line-height:1.7}
+  .legend b{color:var(--text)}
+  .legend .k{display:inline-block;background:var(--accent-soft);border:1px solid var(--accent-mid);border-radius:4px;padding:0 5px;font-weight:600;color:var(--accent);font-size:10px}
+  .modal{position:fixed;inset:0;background:rgba(20,20,60,.5);display:none;align-items:center;justify-content:center;z-index:9}
+  .modal .box{background:#fff;border-radius:12px;padding:20px;max-width:560px;width:92%}
+  .modal h2{font-size:16px;margin-bottom:6px;color:var(--text)}
+  .btn{background:var(--accent);color:#fff;border:none;padding:8px 16px;border-radius:8px;font-size:13px;cursor:pointer;margin-top:10px}
+  .close{float:right;cursor:pointer;color:var(--soft);font-size:18px}
+  #wmap{width:100%;border-radius:8px;background:#f4f5fa}
+</style>
+</head>
+<body>
+<div id="game">
+  <h1>奶龙 · 三幕玩法 + 地图 demo v5</h1>
+  <div class="sub">点击/拖动画面移动 · Tab 小地图 · M 世界地图 · 站上出入口按 E 跨场景</div>
+  <div id="hud">
+    <div class="stat e"><div class="lbl"><span>精力</span><b id="val-energy">100</b></div><div class="bar"><i id="bar-energy" style="width:100%"></i></div></div>
+    <div class="stat m"><div class="lbl"><span>情绪</span><b id="val-mood">100</b></div><div class="bar"><i id="bar-mood" style="width:100%"></i></div></div>
+    <div class="stat w"><div class="lbl"><span>声波</span><b id="val-wave">0</b></div><div class="bar"><i id="bar-wave" style="width:0%"></i></div></div>
+    <div id="actbar"><div id="val-act">第一幕 · 看见</div><div class="ev" id="val-event">出租屋</div></div>
+  </div>
+  <div id="cvwrap">
+    <canvas id="cv" width="640" height="384" tabindex="0"></canvas>
+  </div>
+  <div id="dpad">
+    <button class="dbtn" id="b-up">▲</button>
+    <div style="display:flex;gap:4px">
+      <button class="dbtn" id="b-left">◀</button>
+      <button class="dbtn" id="b-down">▼</button>
+      <button class="dbtn" id="b-right">▶</button>
+    </div>
+  </div>
+  <div id="hint">点击画面某处=走过去 · 按住拖动=摇杆 · WASD/方向键/屏幕键也可 · E 互动/采集/创作/跨场景 · Tab 小地图 · M 世界地图</div>
+  <div id="story"></div>
+  <div class="legend">
+    <b>NPC</b>头顶是<b>表面情绪标签</b>（会骗人），走近<span class="k">E</span>揭示真实情绪并掉碎片；<span class="k">E</span>在家创作累积<b>声波</b>。
+    第三幕 <span class="k">Q</span> 释放狂笑声波。站在<b>箭头格</b>按 <span class="k">E</span> 前往相邻场景。
+  </div>
+</div>
+
+<div class="modal" id="map-modal">
+  <div class="box">
+    <h2>世界地图 <span class="close" onclick="closeWorldMap()">×</span></h2>
+    <canvas id="wmap" width="640" height="400"></canvas>
+    <div class="legend" style="margin-top:8px">
+      <b>连接线型</b>：<span style="color:#5B7FA6">—— 地铁线</span>　<span style="color:#C9A227">— 天桥</span>　<span style="color:#7A6FB0">··· 地下通道</span>　<span style="color:#8A5A2B">══ 电梯</span>　｜　灰色为<b>未探索</b>场景。
+    </div>
+  </div>
+</div>
+
+<script>
+const TILE=32, COLS=20, ROWS=12, W=COLS*TILE, H=ROWS*TILE;
+const T_GRASS=0,T_ROAD=1,T_HOME=2,T_OFFICE=3,T_PARK=4,T_STATION=5,T_SHOP=6,T_WALL=7,T_EXIT=8;
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+
+const EMOTIONS={
+  tired:{name:'疲惫',color:'#5F9EA0',icon:'疲'},
+  polite:{name:'客套',color:'#B8860B',icon:'礼'},
+  relax:{name:'放松',color:'#3CB371',icon:'松'},
+  lonely:{name:'孤独',color:'#9370DB',icon:'独'},
+  fest:{name:'热闹',color:'#DC143C',icon:'热'},
+  fake:{name:'假笑',color:'#9AA0A6',icon:'假'},
+};
+const ACTS=[
+  {id:1,name:'看见',tint:'rgba(255,248,200,0.10)'},
+  {id:2,name:'听懂',tint:'rgba(255,180,120,0.12)'},
+  {id:3,name:'发声',tint:'rgba(255,140,200,0.10)'},
+];
+const CONN={ elevator:{name:'电梯',color:'#8A5A2B',dash:[]},
+             metro:{name:'地铁线',color:'#5B7FA6',dash:[6,4]},
+             bridge:{name:'天桥',color:'#C9A227',dash:[]},
+             underpass:{name:'地下通道',color:'#7A6FB0',dash:[2,3]} };
+const SCENES=[
+  {id:'home',name:'出租屋',theme:'home'},
+  {id:'office',name:'写字楼',theme:'office'},
+  {id:'station',name:'地铁站',theme:'station'},
+  {id:'shop',name:'便利店',theme:'shop'},
+  {id:'bridge',name:'天桥',theme:'bridge'},
+];
+const LINKS=[
+  {a:'home',b:'office',type:'elevator'},
+  {a:'office',b:'station',type:'metro'},
+  {a:'station',b:'shop',type:'metro'},
+  {a:'shop',b:'bridge',type:'underpass'},
+  {a:'bridge',b:'home',type:'bridge'},
+];
+const NODE_POS={home:{x:170,y:300}, bridge:{x:92,y:150}, office:{x:320,y:110}, station:{x:472,y:168}, shop:{x:530,y:310}};
+const THEME_BUILD={home:{office:0,park:1,station:0,shop:0},
+                   office:{office:3,park:0,station:0,shop:1},
+                   station:{office:0,park:0,station:3,shop:1},
+                   shop:{office:0,park:0,station:1,shop:3},
+                   bridge:{office:0,park:3,station:0,shop:0}};
+const NPC_POOL=[
+  {sur:'假笑',real:'疲惫',line:'强撑着笑脸的上班族，其实已经累得说不出话。'},
+  {sur:'假笑',real:'孤独',line:'对谁都客客气气的路人，深夜才敢承认自己很孤独。'},
+  {sur:'客套',real:'孤独',line:'礼貌地点头，转身却是一个人。'},
+  {sur:'热闹',real:'疲惫',line:'在热闹里努力合群的人，散场后格外累。'},
+  {sur:'放松',real:'放松',line:'真的放松下来的人，笑是发自内心的。'},
+  {sur:'疲惫',real:'疲惫',line:'毫不掩饰疲惫的人，反而最容易坦诚。'},
+];
+
+let map=[],shards=[],npcList=[],exits=[],home=null,player,floats=[];
+let G, paused=false, keys={}, hintT=0, storyT=0, chargeShard=null, waveFX=[], minimap=false, tabDownAt=0;
+let dragStart=null, dragCur=null, target=null;
+
+function startGame(){
+  G={act:1,cur:'home',explored:{home:true},inv:{},wave:0,energy:100,mood:100};
+  player={x:0,y:0,dir:'down',collapsed:false};
+  genScene('home');
+  paused=false; minimap=false;
+  showHint('点击画面走过去 · 或按住拖动当摇杆 · E 互动/采集/创作/跨场景');
+  story('第一幕：观察这座城市里，每个人头顶的情绪。');
+}
+
+function genScene(id){
+  const sc=SCENES.find(s=>s.id===id); G.cur=id;
+  map=[]; for(let y=0;y<ROWS;y++){map[y]=[];for(let x=0;x<COLS;x++)map[y][x]=T_GRASS;}
+  for(let x=0;x<COLS;x++){map[0][x]=T_WALL;map[ROWS-1][x]=T_WALL;}
+  for(let y=0;y<ROWS;y++){map[y][0]=T_WALL;map[y][COLS-1]=T_WALL;}
+  let hx=Math.floor(COLS/2),hy=Math.floor(ROWS/2);
+  map[hy][hx]=T_ROAD;
+  for(let x=1;x<COLS-1;x++)map[hy][x]=T_ROAD;
+  for(let y=1;y<ROWS-1;y++)map[y][hx]=T_ROAD;
+  home=null;
+  if(sc.theme==='home'){map[hy][hx]=T_HOME; home={x:hx,y:hy};}
+  const b=THEME_BUILD[sc.theme];
+  placeB(T_OFFICE,b.office); placeB(T_PARK,b.park); placeB(T_STATION,b.station); placeB(T_SHOP,b.shop);
+  genExits(sc.id); genNPC(); genShards();
+  if(home){player.x=home.x*TILE+TILE/2;player.y=home.y*TILE+TILE/2;}
+  else{player.x=hx*TILE+TILE/2;player.y=hy*TILE+TILE/2;}
+  G.explored[id]=true; target=null; dragStart=null; dragCur=null;
+  showHint('你来到了「'+sc.name+'」');
+}
+function placeB(type,count){for(let c=0;c<count;c++)for(let tr=0;tr<60;tr++){let x=2+Math.floor(Math.random()*(COLS-4)),y=2+Math.floor(Math.random()*(ROWS-4));if(map[y][x]!==T_GRASS)continue;if(!(map[y-1][x]===T_ROAD||map[y+1][x]===T_ROAD||map[y][x-1]===T_ROAD||map[y][x+1]===T_ROAD))continue;map[y][x]=type;break;}}
+function genExits(id){
+  exits=[];
+  const myLinks=LINKS.filter(l=>l.a===id||l.b===id);
+  myLinks.forEach((l,idx)=>{
+    const to = l.a===id?l.b:l.a;
+    const edges=[[Math.floor(COLS/2),1],[COLS-2,Math.floor(ROWS/2)],[Math.floor(COLS/2),ROWS-2],[1,Math.floor(ROWS/2)]];
+    let e=edges[idx%edges.length]; let ex=e[0],ey=e[1];
+    map[ey][ex]=T_EXIT; exits.push({x:ex,y:ey,to,type:l.type});
+  });
+}
+function genNPC(){
+  npcList=[];
+  const pool=NPC_POOL.slice().sort(()=>Math.random()-0.5).slice(0,4);
+  for(let d of pool){let placed=false;for(let tr=0;tr<80&&!placed;tr++){let x=2+Math.floor(Math.random()*(COLS-4)),y=2+Math.floor(Math.random()*(ROWS-4));if(map[y][x]!==T_GRASS)continue;npcList.push({x:x*TILE+TILE/2,y:y*TILE+TILE/2,sur:d.sur,real:d.real,line:d.line,revealed:false,bob:Math.random()*6.28});placed=true;}}
+}
+function genShards(){
+  shards=[];
+  const types=Object.keys(EMOTIONS).filter(k=>k!=='fake');
+  for(let i=0;i<8;i++)for(let tr=0;tr<40;tr++){let x=1+Math.floor(Math.random()*(COLS-2)),y=1+Math.floor(Math.random()*(ROWS-2));if(map[y][x]!==T_GRASS)continue;let t=types[Math.floor(Math.random()*types.length)];shards.push({x:x*TILE+TILE/2,y:y*TILE+TILE/2,type:t,picked:false,bob:Math.random()*6.28});break;}
+}
+
+// —— 输入 ——
+function bindKey(k,on){keys[k]=on;}
+document.addEventListener('keydown',e=>{
+  let k=e.key.toLowerCase();
+  if(k==='tab'){e.preventDefault(); tabDownAt=performance.now(); return;}
+  keys[k]=true;
+  if(k==='e')tryInteract();
+  if(k==='q')tryWave();
+  if(k==='m')openWorldMap();
+  if(k==='1')setAct(1); if(k==='2')setAct(2); if(k==='3')setAct(3);
+  if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();
+});
+document.addEventListener('keyup',e=>{
+  let k=e.key.toLowerCase();
+  if(k==='tab'){const held=performance.now()-tabDownAt; tabDownAt=0; if(held<350)toggleMinimap(); else openWorldMap(); return;}
+  keys[k]=false;
+});
+
+// 鼠标/触摸：点击 = 走过去；按住拖动 = 摇杆
+function pointerPos(e){
+  const r=cv.getBoundingClientRect();
+  return {x:(e.clientX-r.left)*(cv.width/r.width), y:(e.clientY-r.top)*(cv.height/r.height)};
+}
+cv.addEventListener('pointerdown',e=>{e.preventDefault(); const p=pointerPos(e); dragStart=p; dragCur=p; target=null; try{cv.setPointerCapture(e.pointerId);}catch(err){}});
+cv.addEventListener('pointermove',e=>{if(!dragStart)return; dragCur=pointerPos(e);});
+cv.addEventListener('pointerup',e=>{
+  if(!dragStart)return;
+  const dx=dragCur.x-dragStart.x, dy=dragCur.y-dragStart.y;
+  if(Math.hypot(dx,dy)<10){ target={x:dragCur.x,y:dragCur.y}; }
+  dragStart=null; dragCur=null;
+});
+cv.addEventListener('pointercancel',()=>{dragStart=null;dragCur=null;});
+
+// 屏幕方向键
+function bindDpad(id,key){
+  const b=document.getElementById(id);
+  const on=(e)=>{e.preventDefault(); bindKey(key,true);};
+  const off=(e)=>{e.preventDefault(); bindKey(key,false);};
+  b.addEventListener('pointerdown',on); b.addEventListener('pointerup',off);
+  b.addEventListener('pointerleave',off); b.addEventListener('pointercancel',off);
+  b.addEventListener('touchstart',on,{passive:false}); b.addEventListener('touchend',off);
+  b.addEventListener('mousedown',on); b.addEventListener('mouseup',off); b.addEventListener('mouseleave',off);
+}
+bindDpad('b-up','w');bindDpad('b-left','a');bindDpad('b-down','s');bindDpad('b-right','d');
+
+function setAct(a){G.act=a;story(ACTS[a-1].name+'幕');}
+
+function nearestNPC(){let best=null,bd=40*40;for(let n of npcList){let dx=n.x-player.x,dy=n.y-player.y,d=dx*dx+dy*dy;if(d<bd){bd=d;best=n;}}return best;}
+function onExit(){let gx=Math.floor(player.x/TILE),gy=Math.floor(player.y/TILE);return exits.find(ex=>ex.x===gx&&ex.y===gy);}
+function tryInteract(){
+  const ex=onExit(); if(ex){genScene(ex.to);return;}
+  let n=nearestNPC();
+  if(n){n.revealed=true;if(n.sur!==n.real){G.inv[n.real]=(G.inv[n.real]||0)+2;G.mood=Math.min(100,G.mood+4);story('你听懂了——「'+n.sur+'」背后其实是「'+EMOTIONS[n.real].name+'」。');showHint('揭示真实情绪「'+EMOTIONS[n.real].name+'」碎片+2');float(n.x,n.y-20,'真相·'+EMOTIONS[n.real].name,'#3CB371');}else{G.inv[n.real]=(G.inv[n.real]||0)+1;G.mood=Math.min(100,G.mood+3);showHint('真实的'+EMOTIONS[n.real].name+'，碎片+1');}return;}
+  if(chargeShard){let s=chargeShard;s.picked=true;G.inv[s.type]=(G.inv[s.type]||0)+1;G.mood=Math.min(100,G.mood+2);showHint('采集「'+EMOTIONS[s.type].name+'」+1');float(player.x,player.y-14,'+'+EMOTIONS[s.type].name,EMOTIONS[s.type].color);chargeShard=null;return;}
+  if(atHome()){craft();return;}
+  showHint('这里没有可互动的东西');
+}
+function craft(){
+  let total=0;for(let k in G.inv){total+=G.inv[k];G.inv[k]=0;}
+  if(total===0){showHint('还没有碎片，先去观察采集');return;}
+  G.wave+=total*5; G.mood=Math.min(100,G.mood+6);
+  story('你用 '+total+' 个碎片创作了一件作品，累积了声波能量。');showHint('创作完成！声波能量 +'+total*5);float(player.x,player.y-16,'创作 声波+'+(total*5),'#E6A817');
+  if(G.wave>=50&&G.act<2)setAct(2);
+  if(G.wave>=100&&G.act<3)setAct(3);
+}
+function atHome(){if(!home)return false;let gx=Math.floor(player.x/TILE),gy=Math.floor(player.y/TILE);return map[gy]&&map[gy][gx]===T_HOME;}
+function tryWave(){
+  if(G.act<3){showHint('第三幕才拥有狂笑声波');return;}
+  if(G.wave<30){showHint('声波能量不足（需30，创作可累积）');return;}
+  G.wave-=30; G.mood=Math.max(0,G.mood-8); waveFX.push({x:player.x,y:player.y,r:8});
+  for(let n of npcList)if(!n.revealed){n.revealed=true;G.inv[n.real]=(G.inv[n.real]||0)+1;}
+  story('狂笑声波扩散开来，让每个人的真实情绪浮出水面。');showHint('狂笑声波！情绪共振');
+}
+function canWalk(px,py){let gx=Math.floor(px/TILE),gy=Math.floor(py/TILE);if(gx<0||gx>=COLS||gy<0||gy>=ROWS)return false;return map[gy][gx]!==T_WALL;}
+
+function toggleMinimap(){minimap=!minimap;}
+function openWorldMap(){paused=true;document.getElementById('map-modal').style.display='flex';drawWorldMap();}
+function closeWorldMap(){document.getElementById('map-modal').style.display='none';paused=false;}
+function drawWorldMap(){
+  const c=document.getElementById('wmap'),g=c.getContext('2d');
+  g.clearRect(0,0,c.width,c.height); g.fillStyle='#f4f5fa'; g.fillRect(0,0,c.width,c.height);
+  LINKS.forEach(l=>{const A=NODE_POS[l.a],B=NODE_POS[l.b],cn=CONN[l.type];g.strokeStyle=cn.color;g.lineWidth=3;g.setLineDash(cn.dash);g.beginPath();g.moveTo(A.x,A.y);g.lineTo(B.x,B.y);g.stroke();});
+  g.setLineDash([]);
+  SCENES.forEach(s=>{const p=NODE_POS[s.id], ex=!!G.explored[s.id], cur=G.cur===s.id;g.save();g.translate(p.x,p.y);
+    if(!ex){g.fillStyle='#D8DAE3';g.strokeStyle='#B9BCC7';g.lineWidth=2;rr(g,-42,-30,84,60,12);g.fill();g.stroke();g.fillStyle='#AAADBA';g.font='15px sans-serif';g.textAlign='center';g.fillText('？',0,6);}
+    else{g.fillStyle=cur?'#FFF3CF':'#FFFFFF';g.strokeStyle=cur?'#E6A817':'#CECBF6';g.lineWidth=cur?3:2;rr(g,-48,-32,96,64,12);g.fill();g.stroke();g.fillStyle='#E6A817';g.beginPath();g.arc(-34,-20,5,0,6.3);g.fill();g.fillStyle='#26215C';g.font='bold 13px sans-serif';g.textAlign='center';g.fillText(s.name,4,-18);g.fillStyle='#5F5E5A';g.font='10px sans-serif';g.fillText('出口：'+LINKS.filter(l=>l.a===s.id||l.b===s.id).map(l=>CONN[l.type].name).join('、'),0,2);if(cur){g.fillStyle='#E6A817';g.font='bold 10px sans-serif';g.fillText('● 你在这里',0,20);}}
+    g.restore();});
+}
+function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
+
+// —— 主循环 ——
+let last=0;
+function loop(ts){
+  let dt=(ts-last)/1000;last=ts;if(dt>0.1)dt=0.1;
+  if(!paused){update(dt);updateWave(dt);}
+  render();
+  requestAnimationFrame(loop);
+}
+function update(dt){
+  let dx=0,dy=0;
+  if(keys['w']||keys['arrowup'])dy-=1;
+  if(keys['s']||keys['arrowdown'])dy+=1;
+  if(keys['a']||keys['arrowleft'])dx-=1;
+  if(keys['d']||keys['arrowright'])dx+=1;
+  // 拖动摇杆
+  if(dragStart&&dragCur){let vx=dragCur.x-dragStart.x, vy=dragCur.y-dragStart.y, d=Math.hypot(vx,vy); if(d>10){dx+=vx/d; dy+=vy/d;}}
+  // 点击目标
+  if(target){let vx=target.x-player.x, vy=target.y-player.y, d=Math.hypot(vx,vy); if(d<4){target=null;} else {dx=vx/d; dy=vy/d;}}
+  let len=Math.hypot(dx,dy); if(len>1){dx/=len;dy/=len;}
+  let spd=85;
+  let nx=player.x+dx*spd*dt, ny=player.y+dy*spd*dt;
+  if(canWalk(nx,player.y))player.x=nx;
+  if(canWalk(player.x,ny))player.y=ny;
+  if(dx<0)player.dir='left';else if(dx>0)player.dir='right';else if(dy<0)player.dir='up';else if(dy>0)player.dir='down';
+  let moving=(dx||dy);
+  if(atHome())G.energy=Math.min(100,G.energy+6*dt);
+  else if(moving)G.energy=Math.max(0,G.energy-1.2*dt);
+  else G.energy=Math.max(0,G.energy-0.3*dt);
+  if(G.energy<=0&&!player.collapsed){player.collapsed=true;if(home){player.x=home.x*TILE+TILE/2;player.y=home.y*TILE+TILE/2;}G.energy=35;G.mood=Math.max(0,G.mood-8);showHint('奶龙累瘫了，被送回家 情绪-8');float(player.x,player.y-14,'累瘫','#D85A30');setTimeout(()=>player.collapsed=false,2000);}
+  chargeShard=null;let nd=28*28;
+  for(let s of shards){if(s.picked)continue;let dx2=s.x-player.x,dy2=s.y-player.y,d=dx2*dx2+dy2*dy2;if(d<nd){nd=d;chargeShard=s;}}
+  for(let n of npcList)n.bob+=dt*2;
+  for(let f of floats){f.y-=30*dt;f.life-=dt;}floats=floats.filter(f=>f.life>0);
+  if(hintT>0){hintT-=dt;if(hintT<=0)document.getElementById('hint').textContent='';}
+  if(storyT>0){storyT-=dt;if(storyT<=0)document.getElementById('story').textContent='';}
+}
+function updateWave(dt){for(let f of waveFX)f.r+=140*dt;waveFX=waveFX.filter(f=>f.r<260);}
+
+// —— 渲染 ——
+function drawTile(x,y,t){
+  let px=x*TILE,py=y*TILE;ctx.textAlign='center';
+  if(t===T_GRASS){ctx.fillStyle='#7ec850';ctx.fillRect(px,py,TILE,TILE);ctx.fillStyle='#6db842';ctx.fillRect(px+5,py+6,3,3);ctx.fillRect(px+20,py+14,3,3);}
+  else if(t===T_ROAD){ctx.fillStyle='#999';ctx.fillRect(px,py,TILE,TILE);ctx.fillStyle='#bbb';ctx.fillRect(px+15,py,2,TILE);ctx.fillRect(px,py+15,TILE,2);}
+  else if(t===T_HOME){ctx.fillStyle='#7ec850';ctx.fillRect(px,py,TILE,TILE);ctx.fillStyle='#9370DB';rr(ctx,px+3,py+3,26,26,4);ctx.fill();ctx.fillStyle='#fff';ctx.font='11px sans-serif';ctx.fillText('家',px+16,py+20);}
+  else if(t===T_OFFICE){ctx.fillStyle='#7ec850';ctx.fillRect(px,py,TILE,TILE);ctx.fillStyle='#5F9EA0';rr(ctx,px+3,py+3,26,26,4);ctx.fill();ctx.fillStyle='#fff';ctx.font='9px sans-serif';ctx.fillText('办公',px+16,py+20);}
+  else if(t===T_PARK){ctx.fillStyle='#7ec850';ctx.fillRect(px,py,TILE,TILE);ctx.fillStyle='#3CB371';ctx.beginPath();ctx.arc(px+16,py+16,11,0,6.3);ctx.fill();ctx.fillStyle='#fff';ctx.font='9px sans-serif';ctx.fillText('公园',px+16,py+20);}
+  else if(t===T_STATION){ctx.fillStyle='#7ec850';ctx.fillRect(px,py,TILE,TILE);ctx.fillStyle='#B8860B';rr(ctx,px+3,py+3,26,26,4);ctx.fill();ctx.fillStyle='#fff';ctx.font='9px sans-serif';ctx.fillText('车站',px+16,py+20);}
+  else if(t===T_SHOP){ctx.fillStyle='#7ec850';ctx.fillRect(px,py,TILE,TILE);ctx.fillStyle='#FF8C00';rr(ctx,px+3,py+3,26,26,4);ctx.fill();ctx.fillStyle='#fff';ctx.font='9px sans-serif';ctx.fillText('商店',px+16,py+20);}
+  else if(t===T_WALL){ctx.fillStyle='#555';ctx.fillRect(px,py,TILE,TILE);}
+  else if(t===T_EXIT){ctx.fillStyle='#7ec850';ctx.fillRect(px,py,TILE,TILE);ctx.fillStyle='rgba(255,255,255,0.55)';ctx.fillRect(px+1,py+1,TILE-2,TILE-2);ctx.fillStyle='#E6A817';ctx.font='bold 14px sans-serif';ctx.fillText('➤',px+16,py+20);}
+}
+function drawShard(s){
+  if(s.picked)return;let yoff=Math.sin(s.bob)*3;let c=EMOTIONS[s.type].color;let glow=s===chargeShard;
+  ctx.save();ctx.translate(s.x,s.y+yoff);ctx.globalAlpha=glow?0.5:0.25;ctx.fillStyle=c;ctx.beginPath();ctx.arc(0,0,glow?15:12,0,6.3);ctx.fill();ctx.globalAlpha=1;
+  ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(0,-8);ctx.lineTo(8,0);ctx.lineTo(0,8);ctx.lineTo(-8,0);ctx.closePath();ctx.fill();ctx.fillStyle='#fff';ctx.font='8px sans-serif';ctx.fillText(EMOTIONS[s.type].icon,0,3);ctx.restore();
+}
+function drawNPC(n){
+  ctx.save();ctx.translate(n.x,n.y+Math.sin(n.bob)*2);
+  ctx.fillStyle='rgba(0,0,0,0.15)';ctx.beginPath();ctx.ellipse(0,12,9,3.5,0,0,6.3);ctx.fill();
+  ctx.fillStyle='#7FB2C9';ctx.beginPath();ctx.arc(0,0,9,0,6.3);ctx.fill();ctx.strokeStyle='#5B8CA6';ctx.lineWidth=1.2;ctx.stroke();
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-3,-2,2,0,6.3);ctx.fill();ctx.beginPath();ctx.arc(3,-2,2,0,6.3);ctx.fill();
+  ctx.fillStyle='#333';ctx.beginPath();ctx.arc(-3,-2,1,0,6.3);ctx.fill();ctx.beginPath();ctx.arc(3,-2,1,0,6.3);ctx.fill();
+  let label=n.revealed?n.real:n.sur;let col=EMOTIONS[label].color;
+  ctx.font='9px sans-serif';let w=ctx.measureText(label).width+8;ctx.fillStyle='rgba(20,20,40,0.75)';rr(ctx,-w/2,-22,w,14,4);ctx.fill();ctx.fillStyle=col;ctx.font='bold 9px sans-serif';ctx.fillText(label,0,-13);ctx.restore();
+}
+function drawPlayer(){
+  let x=player.x,y=player.y;
+  ctx.fillStyle='rgba(0,0,0,0.18)';ctx.beginPath();ctx.ellipse(x,y+11,10,4,0,0,6.3);ctx.fill();
+  ctx.fillStyle='#F4A8C8';ctx.beginPath();ctx.arc(x,y,11,0,6.3);ctx.fill();ctx.strokeStyle='#C060A0';ctx.lineWidth=1.5;ctx.stroke();
+  let ex=0,ey=0;if(player.dir==='left')ex=-2;else if(player.dir==='right')ex=2;else if(player.dir==='up')ey=-2;else ey=1;
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x-3.5+ex,y-2+ey,2.6,0,6.3);ctx.fill();ctx.beginPath();ctx.arc(x+3.5+ex,y-2+ey,2.6,0,6.3);ctx.fill();
+  ctx.fillStyle='#333';ctx.beginPath();ctx.arc(x-3.5+ex,y-2+ey,1.3,0,6.3);ctx.fill();ctx.beginPath();ctx.arc(x+3.5+ex,y-2+ey,1.3,0,6.3);ctx.fill();
+  ctx.strokeStyle='#A04080';ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(x,y+2,3,0.15,Math.PI-0.15);ctx.stroke();
+  if(target){ctx.strokeStyle='rgba(230,168,23,0.7)';ctx.lineWidth=2;ctx.setLineDash([4,4]);ctx.beginPath();ctx.arc(target.x,target.y,8,0,6.3);ctx.stroke();ctx.setLineDash([]);}
+}
+function drawMinimap(){
+  const mw=140,mh=84,mx=W-mw-8,my=8,cw=mw/COLS,ch=mh/ROWS;
+  ctx.save();ctx.fillStyle='rgba(20,20,40,0.82)';rr(ctx,mx-4,my-4,mw+8,mh+8,8);ctx.fill();
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){let t=map[y][x],c='#3d3d52';
+    if(t===T_ROAD)c='#888';else if(t===T_HOME)c='#9370DB';else if(t===T_OFFICE)c='#5F9EA0';else if(t===T_PARK)c='#3CB371';else if(t===T_STATION)c='#B8860B';else if(t===T_SHOP)c='#FF8C00';else if(t===T_EXIT)c='#E6A817';else if(t===T_GRASS)c='#55684a';else if(t===T_WALL)c='#22222e';
+    ctx.fillStyle=c;ctx.fillRect(mx+x*cw,my+y*ch,cw-0.5,ch-0.5);}
+  for(let n of npcList){ctx.fillStyle='#7FB2C9';ctx.fillRect(mx+n.x/TILE*cw-1.5,my+n.y/TILE*ch-1.5,3,3);}
+  for(let s of shards){if(s.picked)continue;ctx.fillStyle=EMOTIONS[s.type].color;ctx.fillRect(mx+s.x/TILE*cw-1,my+s.y/TILE*ch-1,2,2);}
+  ctx.fillStyle='#F4A8C8';ctx.beginPath();ctx.arc(mx+player.x/TILE*cw,my+player.y/TILE*ch,3,0,6.3);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.beginPath();ctx.arc(mx+player.x/TILE*cw,my+player.y/TILE*ch,3,0,6.3);ctx.stroke();
+  ctx.fillStyle='#fff';ctx.font='9px sans-serif';ctx.textAlign='left';ctx.fillText('小地图',mx,my+mh+12);ctx.restore();
+}
+function drawNearHint(){
+  ctx.textAlign='center';
+  const ex=onExit(); if(ex){tip('E 前往「'+SCENES.find(s=>s.id===ex.to).name+'」('+CONN[ex.type].name+')',player.x,player.y-26);return;}
+  let n=nearestNPC(); if(n){tip('E 互动'+(n.revealed?'（已懂·'+n.real+'）':'（揭示真实情绪）'),player.x,player.y-24);return;}
+  if(chargeShard){tip('E 采集碎片',player.x,player.y-24);return;}
+  if(atHome())tip('E 创作（消耗碎片累积声波）',player.x,player.y-24);
+}
+function tip(msg,x,y){ctx.font='11px sans-serif';let w=ctx.measureText(msg).width+14;ctx.fillStyle='rgba(20,20,60,0.82)';rr(ctx,x-w/2,y-12,w,18,4);ctx.fill();ctx.fillStyle='#fff';ctx.fillText(msg,x,y+1);}
+function float(x,y,txt,color){floats.push({x,y,txt,color,life:1.4});}
+
+function render(){
+  ctx.clearRect(0,0,W,H);
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++)drawTile(x,y,map[y][x]);
+  for(let s of shards)drawShard(s);
+  for(let n of npcList)drawNPC(n);
+  drawPlayer();
+  ctx.fillStyle=ACTS[G.act-1].tint;ctx.fillRect(0,0,W,H);
+  for(let f of waveFX){ctx.strokeStyle='rgba(230,168,23,0.7)';ctx.lineWidth=4;ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,6.3);ctx.stroke();ctx.strokeStyle='rgba(212,83,126,0.4)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(f.x,f.y,f.r*0.75,0,6.3);ctx.stroke();}
+  for(let f of floats){ctx.globalAlpha=Math.max(0,Math.min(1,f.life));ctx.fillStyle=f.color;ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.fillText(f.txt,f.x,f.y);}ctx.globalAlpha=1;
+  drawNearHint();
+  if(minimap)drawMinimap();
+  updateHUD();
+}
+function updateHUD(){
+  document.getElementById('bar-energy').style.width=G.energy+'%';
+  document.getElementById('bar-mood').style.width=G.mood+'%';
+  document.getElementById('bar-wave').style.width=Math.min(100,G.wave)+'%';
+  document.getElementById('val-energy').textContent=Math.round(G.energy);
+  document.getElementById('val-mood').textContent=Math.round(G.mood);
+  document.getElementById('val-wave').textContent=Math.round(G.wave);
+  document.getElementById('val-act').textContent='第'+G.act+'幕 · '+ACTS[G.act-1].name;
+  const sc=SCENES.find(s=>s.id===G.cur); let inv='';for(let k in G.inv)if(G.inv[k]>0)inv+=EMOTIONS[k].icon+'×'+G.inv[k]+' ';
+  document.getElementById('val-event').textContent=sc.name+(inv?' · '+inv:'');
+}
+function showHint(msg){document.getElementById('hint').textContent=msg;hintT=4;}
+function story(msg){document.getElementById('story').textContent=msg;storyT=6;}
+
+// 自动开始
+startGame();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
