@@ -77,12 +77,12 @@ var THEME_BUILD := {
 }
 
 var NPC_POOL := [
-	{"sur": "假笑", "real": "疲惫", "line": "强撑着笑脸的上班族，其实已经累得说不出话。"},
-	{"sur": "假笑", "real": "孤独", "line": "对谁都客客气气的路人，深夜才敢承认自己很孤独。"},
-	{"sur": "客套", "real": "孤独", "line": "礼貌地点头，转身却是一个人。"},
-	{"sur": "热闹", "real": "疲惫", "line": "在热闹里努力合群的人，散场后格外累。"},
-	{"sur": "放松", "real": "放松", "line": "真的放松下来的人，笑是发自内心的。"},
-	{"sur": "疲惫", "real": "疲惫", "line": "毫不掩饰疲惫的人，反而最容易坦诚。"},
+	{"sur": "fake", "real": "tired", "line": "强撑着笑脸的上班族，其实已经累得说不出话。"},
+	{"sur": "fake", "real": "lonely", "line": "对谁都客客气气的路人，深夜才敢承认自己很孤独。"},
+	{"sur": "polite", "real": "lonely", "line": "礼貌地点头，转身却是一个人。"},
+	{"sur": "fest", "real": "tired", "line": "在热闹里努力合群的人，散场后格外累。"},
+	{"sur": "relax", "real": "relax", "line": "真的放松下来的人，笑是发自内心的。"},
+	{"sur": "tired", "real": "tired", "line": "毫不掩饰疲惫的人，反而最容易坦诚。"},
 ]
 
 var G := {}
@@ -191,11 +191,11 @@ func _update(delta: float) -> void:
 			dx += n.x
 			dy += n.y
 	if has_target:
-		var v := target - player.pos
+		var v: Vector2 = target - player.pos
 		if v.length() < 4.0:
 			has_target = false
 		else:
-			var n := v.normalized()
+			var n: Vector2 = v.normalized()
 			dx = n.x
 			dy = n.y
 	var move := Vector2(dx, dy)
@@ -204,9 +204,9 @@ func _update(delta: float) -> void:
 	var spd := 85.0
 	var p: Vector2 = player.pos
 	var np := p + move * spd * delta
-	if _can_walk(Vector2(np.x, p.y)):
+	if _can_walk(np.x, p.y):
 		p.x = np.x
-	if _can_walk(Vector2(p.x, np.y)):
+	if _can_walk(p.x, np.y):
 		p.y = np.y
 	player.pos = p
 	if move.x < 0.0:
@@ -237,7 +237,7 @@ func _update(delta: float) -> void:
 	for s in shards:
 		if s.picked:
 			continue
-		var d := (s.pos - player.pos).length_squared()
+		var d: float = (s.pos - player.pos).length_squared()
 		if d < nd:
 			nd = d
 			charge_shard = s
@@ -357,8 +357,8 @@ func _gen_exits(id: String) -> void:
 	]
 	for i in my_links.size():
 		var l = my_links[i]
-		var to := l.b if l.a == id else l.a
-		var e := edges[i % edges.size()]
+		var to: String = l.b if l.a == id else l.a
+		var e: Vector2i = edges[i % edges.size()]
 		map[e.y][e.x] = T_EXIT
 		exits.append({"x": e.x, "y": e.y, "to": to, "type": l.type})
 
@@ -397,7 +397,7 @@ func _gen_shards() -> void:
 			var y := 1 + rng.randi_range(0, ROWS - 3)
 			if map[y][x] != T_GRASS:
 				continue
-			var t := types[rng.randi_range(0, types.size() - 1)]
+			var t: String = types[rng.randi_range(0, types.size() - 1)]
 			shards.append({"pos": Vector2(x * TILE + TILE * 0.5, y * TILE + TILE * 0.5), "type": t, "picked": false, "bob": rng.randf() * 6.28})
 			placed = true
 
@@ -406,7 +406,7 @@ func _nearest_npc():
 	var best = null
 	var bd := 40.0 * 40.0
 	for n in npcs:
-		var d := (n.pos - player.pos).length_squared()
+		var d: float = (n.pos - player.pos).length_squared()
 		if d < bd:
 			bd = d
 			best = n
@@ -436,7 +436,7 @@ func _interact() -> void:
 		if n.sur != n.real:
 			G.inv[n.real] = int(G.inv.get(n.real, 0)) + 2
 			G.mood = minf(100.0, G.mood + 4.0)
-			_story("你听懂了——「" + n.sur + "」背后其实是「" + EMOTIONS[n.real].name + "」。")
+			_story("你听懂了——「" + EMOTIONS[n.sur].name + "」背后其实是「" + EMOTIONS[n.real].name + "」。")
 			_hint("揭示真实情绪「" + EMOTIONS[n.real].name + "」碎片+2")
 			_float(n.pos.x, n.pos.y - 20.0, "真相·" + EMOTIONS[n.real].name, "3cb371")
 		else:
@@ -613,9 +613,9 @@ func _draw_shard(s) -> void:
 		return
 	var col := Color(EMOTIONS[s.type].color)
 	var yoff := sin(s.bob) * 3.0
-	var glow := s == charge_shard
+	var glow: bool = s == charge_shard
 	var r := 15.0 if glow else 12.0
-	var p := s.pos + Vector2(0, yoff)
+	var p: Vector2 = s.pos + Vector2(0, yoff)
 	draw_circle(p, r, Color(col.r, col.g, col.b, 0.3 if glow else 0.2))
 	var pts := PackedVector2Array([p + Vector2(0, -8), p + Vector2(8, 0), p + Vector2(0, 8), p + Vector2(-8, 0)])
 	draw_colored_polygon(pts, col)
@@ -632,11 +632,12 @@ func _draw_npc(n) -> void:
 	draw_circle(p + Vector2(-3, -2), 1.0, Color("333333"))
 	draw_circle(p + Vector2(3, -2), 1.0, Color("333333"))
 	var label: String = n.real if n.revealed else n.sur
+	var label_name: String = EMOTIONS[label].name
 	var col := Color(EMOTIONS[label].color)
 	var fsize := 9
-	var w := ui_font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x + 8.0
+	var w := ui_font.get_string_size(label_name, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x + 8.0
 	draw_rect(Rect2(p.x - w * 0.5, p.y - 22, w, 14), Color(0.08, 0.08, 0.16, 0.75))
-	draw_string(ui_font, Vector2(p.x - w * 0.5 + 4, p.y - 13), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, col)
+	draw_string(ui_font, Vector2(p.x - w * 0.5 + 4, p.y - 13), label_name, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, col)
 
 
 func _draw_player() -> void:
@@ -672,7 +673,7 @@ func _draw_near_hint() -> void:
 		var n = _nearest_npc()
 		if n != null:
 			if n.revealed:
-				msg = "E 互动（已懂·" + n.real + "）"
+				msg = "E 互动（已懂·" + EMOTIONS[n.real].name + "）"
 			else:
 				msg = "E 互动（揭示真实情绪）"
 		elif charge_shard != null:
@@ -700,7 +701,7 @@ func _draw_minimap() -> void:
 	draw_rect(Rect2(mx - 4, my - 4, mw + 8, mh + 8), Color(0.08, 0.08, 0.16, 0.82))
 	for y in ROWS:
 		for x in COLS:
-			var t := map[y][x]
+			var t: int = map[y][x]
 			var c := Color("3d3d52")
 			if t == T_ROAD:
 				c = Color("888888")
@@ -745,7 +746,7 @@ func _draw_hud() -> void:
 	for k in G.inv.keys():
 		if int(G.inv[k]) > 0:
 			inv += EMOTIONS[k].icon + "×" + str(int(G.inv[k])) + " "
-	var line1 := "第" + str(G.act) + "幕·" + ACTS[G.act - 1].name + "   " + sc.name
+	var line1: String = "第" + str(G.act) + "幕·" + ACTS[G.act - 1].name + "   " + sc.name
 	if inv != "":
 		line1 += "   " + inv
 	draw_string(ui_font, Vector2(220, base + 8), line1, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("26215c"))
@@ -779,7 +780,7 @@ func _draw_world_map() -> void:
 	for s in SCENES:
 		var p: Vector2 = NODE_POS[s.id]
 		var explored: bool = G.explored.get(s.id, false)
-		var cur := G.cur == s.id
+		var cur: bool = G.cur == s.id
 		if not explored:
 			draw_rect(Rect2(p.x - 42, p.y - 30, 84, 60), Color("d8dae3"))
 			draw_rect(Rect2(p.x - 42, p.y - 30, 84, 60), Color("b9bcc7"), false, 2.0)
