@@ -1,5 +1,5 @@
 extends Control
-## 经营原型的容器式 UI。世界与地图仍由 main.gd 绘制。
+## 容器式 UI；世界由 main.gd 绘制，小地图/世界地图由 map_overlay.gd 绘制。
 
 signal explore_requested
 signal craft_requested
@@ -11,11 +11,11 @@ signal observe_closed
 signal qte_attempted
 signal returned_to_hub
 
-const QTERRing = preload("res://ui/qte_ring.gd")
+const QteSpinner = preload("res://ui/qte_spinner.gd")
+const MapOverlay = preload("res://ui/map_overlay.gd")
 const INK := Color("403d38")
 const MUTED := Color("6f706b")
 const WARM := Color("9b7025")
-const LIGHT := Color("fffaf0")
 
 var pages: Dictionary = {}
 var explore_button: Button
@@ -36,16 +36,19 @@ var practice_quality: Label
 var practice_hint: Label
 var practice_progress: ProgressBar
 var practice_icon: TextureRect
-var qte_ring: Control
+var qte_button
+var map_overlay
 var observe_title: Label
 var observe_description: Label
 var observe_emotion: Label
 var observe_icon: TextureRect
+var observe_panel: PanelContainer
 var craft_inventory: Label
 var craft_value: Label
 var craft_note_check: CheckBox
 var craft_preview: Label
 var craft_confirm: Button
+var fade_rect: ColorRect
 
 
 func _ready() -> void:
@@ -58,6 +61,16 @@ func _ready() -> void:
 	_build_observe()
 	_build_craft()
 	_build_shop()
+	map_overlay = MapOverlay.new()
+	add_child(map_overlay)
+	_full_rect(map_overlay)
+	map_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fade_rect = ColorRect.new()
+	fade_rect.color = Color(0.11, 0.13, 0.12, 1.0)
+	fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fade_rect.modulate.a = 0.0
+	add_child(fade_rect)
+	_full_rect(fade_rect)
 
 
 func _full_rect(control: Control) -> void:
@@ -117,14 +130,14 @@ func _button(text: String, callback: Callable) -> Button:
 	return button
 
 
-func _page(key: String, overlay: bool = true) -> Control:
+func _page(key: String, overlay: bool = true, shade_alpha: float = 0.64) -> Control:
 	var page := Control.new()
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE if not overlay else Control.MOUSE_FILTER_STOP
 	add_child(page)
 	_full_rect(page)
 	if overlay:
 		var shade := ColorRect.new()
-		shade.color = Color(0.12, 0.15, 0.16, 0.64)
+		shade.color = Color(0.12, 0.15, 0.16, shade_alpha)
 		page.add_child(shade)
 		_full_rect(shade)
 	page.visible = false
@@ -250,59 +263,70 @@ func _person_icon(parent: Control) -> TextureRect:
 
 
 func _build_practice() -> void:
-	var page := _page("practice")
-	var box := _center_panel(page, 570.0)
-	practice_title = _label("正在帮助", 22, INK)
-	practice_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var page := _page("practice", true, 0.38)
+	var margin := MarginContainer.new()
+	page.add_child(margin)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	margin.offset_left = 24.0
+	margin.offset_right = -24.0
+	margin.offset_top = -222.0
+	margin.offset_bottom = -16.0
+	var panel := _panel(margin, true)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	panel.add_child(box)
+	practice_title = _label("正在帮助", 20, INK)
 	box.add_child(practice_title)
-	practice_clock = _label("外出剩余 35 秒 · 实践剩余 0 秒", 14, WARM)
-	practice_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	practice_clock = _label("外出剩余 35 秒 · 完成 0%", 13, WARM)
 	box.add_child(practice_clock)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 20)
+	row.add_theme_constant_override("separation", 14)
 	box.add_child(row)
 	practice_icon = _person_icon(row)
-	qte_ring = QTERRing.new()
-	row.add_child(qte_ring)
-	qte_ring.gui_input.connect(_on_qte_gui_input)
+	practice_icon.custom_minimum_size = Vector2(64, 74)
 	var side := VBoxContainer.new()
 	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	side.add_theme_constant_override("separation", 10)
+	side.add_theme_constant_override("separation", 5)
 	row.add_child(side)
-	practice_description = _label("", 15, MUTED)
+	practice_description = _label("", 14, MUTED)
 	side.add_child(practice_description)
-	practice_quality = _label("", 14, WARM)
+	practice_quality = _label("", 13, WARM)
 	side.add_child(practice_quality)
-	practice_hint = _label("指针进入绿色区域时\n点击圆环，或按 E / 空格。", 15, INK)
+	practice_hint = _label("点击转圈按钮加速；冷却结束后可再次点击。", 13, INK)
 	side.add_child(practice_hint)
 	practice_progress = ProgressBar.new()
-	practice_progress.custom_minimum_size = Vector2(0, 12)
+	practice_progress.custom_minimum_size = Vector2(0, 13)
 	practice_progress.show_percentage = false
 	box.add_child(practice_progress)
-	var note := _label("判定只影响完成耗时，不会改变碎片品质。", 13, MUTED)
-	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(note)
+	qte_button = QteSpinner.new()
+	page.add_child(qte_button)
+	qte_button.clicked.connect(func() -> void: qte_attempted.emit())
 
 
 func _build_observe() -> void:
-	var page := _page("observe")
-	var box := _center_panel(page, 550.0, true)
-	observe_title = _label("社会观察", 22, INK)
+	var page := _page("observe", true, 0.34)
+	observe_panel = _panel(page, true)
+	observe_panel.custom_minimum_size = Vector2(0, 232)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	observe_panel.add_child(box)
+	observe_title = _label("社会观察", 21, INK)
 	box.add_child(observe_title)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 18)
+	row.add_theme_constant_override("separation", 16)
 	box.add_child(row)
 	observe_icon = _person_icon(row)
+	observe_icon.custom_minimum_size = Vector2(68, 86)
 	var text_box := VBoxContainer.new()
 	text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	text_box.add_theme_constant_override("separation", 12)
+	text_box.add_theme_constant_override("separation", 7)
 	row.add_child(text_box)
-	observe_description = _label("", 16, MUTED)
+	observe_description = _label("", 15, MUTED)
 	text_box.add_child(observe_description)
-	observe_emotion = _label("", 17, WARM)
+	observe_emotion = _label("", 16, WARM)
 	text_box.add_child(observe_emotion)
-	var reaction := _label("奶龙想：也许，它需要被认真看见。", 14, WARM)
-	box.add_child(reaction)
+	var reaction := _label("奶龙想：也许，它需要被认真看见。", 13, WARM)
+	text_box.add_child(reaction)
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 12)
 	box.add_child(actions)
@@ -369,13 +393,17 @@ func _build_shop() -> void:
 	box.add_child(_button("返回出租屋", func() -> void: returned_to_hub.emit()))
 
 
-func _on_qte_gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		qte_attempted.emit()
-		accept_event()
+func flash_qte() -> void:
+	qte_button.flash_click()
+
+
+func set_fade_alpha(alpha: float) -> void:
+	fade_rect.modulate.a = clampf(alpha, 0.0, 1.0)
+	fade_rect.visible = alpha > 0.001
 
 
 func sync_ui(data: Dictionary) -> void:
+	map_overlay.sync_ui(data)
 	var phase: String = str(data.get("phase", "hub"))
 	for key in pages.keys():
 		pages[key].visible = key == phase
@@ -391,32 +419,32 @@ func sync_ui(data: Dictionary) -> void:
 	explore_inventory.text = "碎片：%s · 观察记录：%d 张" % [str(data.get("inv_text", "暂无")), int(data.get("notes", 0))]
 	explore_hint.text = str(data.get("hint_text", ""))
 	practice_title.text = "正在帮助「%s」" % str(data.get("practice_name", ""))
-	practice_clock.text = "外出剩余 %d 秒 · 实践剩余 %d 秒" % [int(ceilf(float(data.get("explore_time", 0.0)))), int(ceilf(float(data.get("practice_time", 0.0))))]
+	practice_clock.text = "外出剩余 %d 秒 · 完成 %d%% · QTE %d 次" % [int(ceilf(float(data.get("explore_time", 0.0)))), int(data.get("practice_percent", 0)), int(data.get("qte_clicks", 0))]
 	practice_description.text = str(data.get("practice_desc", ""))
-	practice_quality.text = "完成后获得：%s碎片" % str(data.get("quality_name", ""))
-	practice_progress.max_value = float(data.get("practice_total", 1.0))
-	practice_progress.value = float(data.get("practice_total", 1.0)) - float(data.get("practice_time", 0.0))
+	practice_quality.text = "完成后获得：%s碎片（品质不受 QTE 影响）" % str(data.get("quality_name", ""))
+	practice_progress.max_value = 100.0
+	practice_progress.value = float(data.get("practice_percent", 0))
 	var practice_path: String = str(data.get("practice_icon", ""))
 	if practice_path != "":
 		practice_icon.texture = load(practice_path)
-	qte_ring.pointer_angle_deg = float(data.get("qte_pointer", 0.0))
-	qte_ring.green_start_deg = float(data.get("qte_green_start", 315.0))
-	qte_ring.green_arc_deg = float(data.get("qte_green_arc", 70.0))
-	qte_ring.result_text = str(data.get("qte_result", ""))
-	qte_ring.result_success = bool(data.get("qte_success", false))
-	var qte_done: bool = bool(data.get("qte_resolved", false))
-	if not qte_done:
-		practice_hint.text = "指针进入绿色区域时\n点击圆环，或按 E / 空格。"
-	elif bool(data.get("qte_success", false)):
-		practice_hint.text = "命中！实践加速完成。"
-	else:
-		practice_hint.text = "未命中，本次耗时增加 %.1f 秒。" % float(data.get("qte_fail_penalty", 1.0))
+	qte_button.set_state(bool(data.get("qte_ready", true)), float(data.get("qte_cooldown_left", 0.0)), float(data.get("qte_cooldown_total", 0.55)), int(data.get("qte_clicks", 0)))
+	var qte_pos: Vector2 = data.get("qte_screen_pos", size * 0.5)
+	qte_button.position = qte_pos - Vector2(52, 62)
+	qte_button.position.x = clampf(qte_button.position.x, 10.0, maxf(10.0, size.x - 114.0))
+	qte_button.position.y = clampf(qte_button.position.y, 10.0, maxf(10.0, size.y - 236.0))
 	observe_title.text = "你看见了「%s」" % str(data.get("observe_name", ""))
 	observe_description.text = str(data.get("observe_desc", ""))
 	observe_emotion.text = "表面之下，藏着「%s」" % str(data.get("observe_emotion", ""))
 	var observe_path: String = str(data.get("observe_icon", ""))
 	if observe_path != "":
 		observe_icon.texture = load(observe_path)
+	var observe_target: Vector2 = data.get("observe_screen_pos", size * 0.5)
+	var observe_card_size := Vector2(maxf(320.0, size.x - 48.0), 232.0)
+	observe_panel.size = observe_card_size
+	var card_y: float = size.y - observe_card_size.y - 14.0
+	if observe_target.y > size.y * 0.52:
+		card_y = 14.0
+	observe_panel.position = Vector2((size.x - observe_card_size.x) * 0.5, card_y)
 	craft_inventory.text = "主素材：" + str(data.get("inv_text", "暂无"))
 	craft_value.text = "基础价值：%d" % int(data.get("craft_value", 0))
 	craft_note_check.set_pressed_no_signal(bool(data.get("craft_use_note", false)))

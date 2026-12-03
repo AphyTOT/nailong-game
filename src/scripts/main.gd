@@ -4,18 +4,21 @@ extends Node2D
 # 核心循环：出租屋经营枢纽 → 每天一次限时探索 → 回出租屋经营 → 次日
 
 const TILE := 32
-const COLS := 20
-const ROWS := 12
+const COLS := 30
+const ROWS := 22
 const W := COLS * TILE
 const H := ROWS * TILE
 const VIEW_H := 520
 @export_range(30.0, 40.0, 1.0) var explore_limit: float = 35.0
-@export_group("QTE 圆环")
-@export_range(0.0, 359.0, 1.0) var qte_green_start_deg: float = 315.0
-@export_range(10.0, 180.0, 1.0) var qte_green_arc_deg: float = 70.0
-@export_range(30.0, 360.0, 1.0) var qte_swing_speed_deg: float = 150.0
-@export_range(20.0, 180.0, 1.0) var qte_swing_amplitude_deg: float = 135.0
-@export_range(0.0, 5.0, 0.5) var qte_fail_time_penalty: float = 1.0
+@export_group("镜头")
+@export_range(1.0, 20.0, 0.5) var camera_follow_speed: float = 7.0
+@export_range(0.8, 1.6, 0.01) var camera_normal_zoom: float = 1.0
+@export_range(1.0, 1.8, 0.01) var camera_practice_zoom: float = 1.18
+@export_range(1.0, 1.8, 0.01) var camera_observe_zoom: float = 1.14
+@export_group("QTE 点击加速")
+@export_range(0.01, 0.5, 0.01) var qte_click_boost: float = 0.12
+@export_range(0.1, 2.0, 0.05) var qte_cooldown: float = 0.55
+@export_range(0.25, 3.0, 0.05) var practice_speed_multiplier: float = 1.0
 
 const T_GRASS := 0
 const T_ROAD := 1
@@ -52,8 +55,6 @@ const PERSON_TEX := {
 	"waiting_woman": preload("res://assets/people/waiting_woman.svg"),
 	"thoughtful_youth": preload("res://assets/people/thoughtful_youth.svg"),
 }
-const TEX_UI_WARM: Texture2D = preload("res://assets/ui/panel_warm.svg")
-const TEX_UI_NEUTRAL: Texture2D = preload("res://assets/ui/panel_neutral.svg")
 
 var ui_font: SystemFont
 
@@ -88,11 +89,11 @@ var LINKS := [
 ]
 
 var NODE_POS := {
-	"home": Vector2(170, 300),
-	"bridge": Vector2(92, 150),
-	"office": Vector2(320, 110),
-	"station": Vector2(472, 168),
-	"shop": Vector2(530, 310),
+	"home": Vector2(0.24, 0.61),
+	"bridge": Vector2(0.15, 0.30),
+	"office": Vector2(0.46, 0.22),
+	"station": Vector2(0.69, 0.31),
+	"shop": Vector2(0.81, 0.61),
 }
 
 var CONN := {
@@ -131,10 +132,12 @@ var PRACTICES := {
 	],
 }
 
-# 观察点：3 张图各 1 个（具体人事，产出一次性观察记录）
+# 观察点：每天从 5 张图里抽 3 张，每张各 1 个（产出一次性观察记录）
 var OBSERVE_POINTS := {
+	"home": {"id": "roommate", "icon": "res://assets/people/receptionist.svg", "name": "门口换鞋的合租室友", "emotion": "tired", "desc": "动作很轻，像是怕吵醒谁，也怕被谁看见。"},
 	"office": {"id": "intern", "icon": "res://assets/people/intern.svg", "name": "茶水间偷偷哭的实习生", "emotion": "tired", "desc": "躲在茶水间，肩膀一抖一抖。"},
 	"station": {"id": "waiting_woman", "icon": "res://assets/people/waiting_woman.svg", "name": "深夜独自候车的女人", "emotion": "lonely", "desc": "抱着包，盯着漆黑的轨道。"},
+	"shop": {"id": "night_clerk", "icon": "res://assets/people/student.svg", "name": "便利店值夜班的店员", "emotion": "lonely", "desc": "一遍遍整理货架，只是想让时间快一点。"},
 	"bridge": {"id": "thoughtful_youth", "icon": "res://assets/people/thoughtful_youth.svg", "name": "望着车流发呆的年轻人", "emotion": "lonely", "desc": "站了很久，不知道在想什么。"},
 }
 
@@ -163,23 +166,61 @@ var rng := RandomNumberGenerator.new()
 # 实践/QTE 状态
 var practice_active = null
 var practice_time := 0.0
+var practice_progress := 0.0
+var practice_base_time := 1.0
+var qte_cooldown_left := 0.0
+var qte_clicks := 0
+var qte_ready := true
 var done_observes := {}
-var qte_pointer_deg := 0.0
-var qte_swing_direction := 1.0
-var qte_resolved := false
-var qte_result := ""
-var qte_success := false
-var qte_result_time := 0.0
+var day_seed := 0
+var layout_cache: Dictionary = {}
+var daily_observe_scenes: Array[String] = []
+var transitioning := false
+var transition_stage := ""
+var transition_alpha := 0.0
+var transition_target := ""
 var craft_use_note := false
 var ui_anim := 0.0
 @onready var game_ui = $UI/GameUI
+@onready var camera: Camera2D = $Camera2D
 
 
 func _ready() -> void:
 	rng.randomize()
 	ui_font = SystemFont.new()
 	ui_font.font_names = PackedStringArray(["Microsoft YaHei", "SimHei", "PingFang SC", "Noto Sans CJK SC", "sans-serif"])
+	camera.limit_left = 0
+	camera.limit_top = 0
+	camera.limit_right = W
+	camera.limit_bottom = H
+	camera.position_smoothing_enabled = false
+	camera.zoom = Vector2.ONE * camera_normal_zoom
 	_start()
+
+
+func _begin_new_day() -> void:
+	# 只重置地图事件，碎片、金钱、人气和观察记录继续累积。
+	G.completed_practices = {}
+	done_observes = {}
+	layout_cache.clear()
+	day_seed = rng.randi()
+	_choose_daily_observes()
+
+
+func _choose_daily_observes() -> void:
+	daily_observe_scenes.clear()
+	var ids: Array[String] = []
+	for scene in SCENES:
+		ids.append(str(scene.id))
+	var local_rng := RandomNumberGenerator.new()
+	local_rng.seed = day_seed
+	for i in range(ids.size() - 1, 0, -1):
+		var j := local_rng.randi_range(0, i)
+		var tmp: String = ids[i]
+		ids[i] = ids[j]
+		ids[j] = tmp
+	for i in range(3):
+		daily_observe_scenes.append(ids[i])
 
 
 func _start() -> void:
@@ -188,6 +229,7 @@ func _start() -> void:
 	done_observes = {}
 	practice_active = null
 	craft_use_note = false
+	_begin_new_day()
 	_gen_scene("home")
 	paused = false
 	minimap = false
@@ -234,6 +276,8 @@ func _input_hub(event: InputEvent) -> void:
 
 
 func _input_explore(event: InputEvent) -> void:
+	if transitioning:
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_E:
@@ -274,18 +318,17 @@ func _input_practice(event: InputEvent) -> void:
 
 
 func _attempt_qte() -> void:
-	if G.phase != "practice" or practice_active == null or qte_resolved or qte_result_time > 0.0:
+	if G.phase != "practice" or practice_active == null or qte_cooldown_left > 0.0:
 		return
-	qte_resolved = true
-	qte_success = _angle_in_green(qte_pointer_deg)
-	qte_result = "命中绿色区域" if qte_success else "未命中"
-	qte_result_time = 0.65
-	_float(player.pos.x, player.pos.y - 16.0, "加速完成!" if qte_success else "再稳一点", "79a96b" if qte_success else "a76c5d")
-
-
-func _angle_in_green(angle_deg: float) -> bool:
-	var relative := fposmod(angle_deg - qte_green_start_deg, 360.0)
-	return relative >= 0.0 and relative <= qte_green_arc_deg
+	qte_clicks += 1
+	practice_progress = minf(1.0, practice_progress + qte_click_boost)
+	qte_cooldown_left = qte_cooldown
+	qte_ready = false
+	practice_time = maxf(0.0, practice_base_time * (1.0 - practice_progress))
+	game_ui.flash_qte()
+	_float(player.pos.x, player.pos.y - 16.0, "加速!", "79a96b")
+	if practice_progress >= 1.0:
+		_finish_practice()
 
 
 func _input_observe(event: InputEvent) -> void:
@@ -330,6 +373,8 @@ func _process(delta: float) -> void:
 			_end_explore()
 		else:
 			_update_practice(delta)
+	if G.phase != "hub" and not world_map_open:
+		_update_camera(delta)
 	if ui_anim < 1.0:
 		ui_anim = minf(1.0, ui_anim + delta * 4.0)
 	_sync_ui()
@@ -339,28 +384,29 @@ func _process(delta: float) -> void:
 func _update_explore(delta: float) -> void:
 	var dx := 0.0
 	var dy := 0.0
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
-		dy -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
-		dy += 1.0
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
-		dx -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
-		dx += 1.0
-	if drag_start != Vector2.ZERO:
-		var v := drag_cur - drag_start
-		if v.length() > 10.0:
-			var n := v.normalized()
-			dx += n.x
-			dy += n.y
-	if has_target:
-		var v: Vector2 = target - player.pos
-		if v.length() < 4.0:
-			has_target = false
-		else:
-			var n: Vector2 = v.normalized()
-			dx = n.x
-			dy = n.y
+	if not transitioning:
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+			dy -= 1.0
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+			dy += 1.0
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+			dx -= 1.0
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+			dx += 1.0
+		if drag_start != Vector2.ZERO:
+			var v := drag_cur - drag_start
+			if v.length() > 10.0:
+				var n := v.normalized()
+				dx += n.x
+				dy += n.y
+		if has_target:
+			var v: Vector2 = target - player.pos
+			if v.length() < 4.0:
+				has_target = false
+			else:
+				var n: Vector2 = v.normalized()
+				dx = n.x
+				dy = n.y
 	var move := Vector2(dx, dy)
 	if move.length() > 1.0:
 		move = move.normalized()
@@ -384,6 +430,8 @@ func _update_explore(delta: float) -> void:
 	if G.explore_time <= 0.0:
 		_end_explore()
 		return
+	if transitioning:
+		_update_transition(delta)
 	for f in floats:
 		var fp: Vector2 = f.pos
 		fp.y -= 30.0 * delta
@@ -408,65 +456,115 @@ func _update_practice(delta: float) -> void:
 	if practice_active == null:
 		G.phase = "explore"
 		return
-	if qte_result_time > 0.0:
-		qte_result_time = maxf(0.0, qte_result_time - delta)
-		if qte_result_time <= 0.0:
-			if qte_success:
-				_finish_practice()
-			else:
-				practice_time += qte_fail_time_penalty
-		return
-	if not qte_resolved:
-		qte_pointer_deg += qte_swing_direction * qte_swing_speed_deg * delta
-		if qte_pointer_deg >= qte_swing_amplitude_deg:
-			qte_pointer_deg = qte_swing_amplitude_deg
-			qte_swing_direction = -1.0
-		elif qte_pointer_deg <= -qte_swing_amplitude_deg:
-			qte_pointer_deg = -qte_swing_amplitude_deg
-			qte_swing_direction = 1.0
-	practice_time = maxf(0.0, practice_time - delta)
-	if practice_time <= 0.0:
+	if qte_cooldown_left > 0.0:
+		qte_cooldown_left = maxf(0.0, qte_cooldown_left - delta)
+	qte_ready = qte_cooldown_left <= 0.0
+	if practice_progress < 1.0:
+		practice_progress = minf(1.0, practice_progress + delta * practice_speed_multiplier / maxf(0.1, practice_base_time))
+		practice_time = maxf(0.0, practice_base_time * (1.0 - practice_progress))
+	if practice_progress >= 1.0:
 		_finish_practice()
+
+
+func _update_camera(delta: float) -> void:
+	var target: Vector2 = player.pos
+	var zoom_target: float = camera_normal_zoom
+	if G.phase == "practice" and practice_active != null:
+		target = practice_active.pos + Vector2(0, -20)
+		zoom_target = camera_practice_zoom
+	elif G.phase == "observe" and practice_active != null:
+		target = practice_active.pos + Vector2(0, 72)
+		zoom_target = camera_observe_zoom
+	var weight := 1.0 - exp(-camera_follow_speed * delta)
+	camera.position = camera.position.lerp(target, weight)
+	camera.zoom = camera.zoom.lerp(Vector2.ONE * zoom_target, weight)
+
+
+func _request_scene_switch(scene_id: String) -> void:
+	if transitioning or scene_id == G.cur:
+		return
+	transitioning = true
+	transition_stage = "out"
+	transition_alpha = 0.0
+	transition_target = scene_id
+	has_target = false
+	drag_start = Vector2.ZERO
+	drag_cur = Vector2.ZERO
+
+
+func _update_transition(delta: float) -> void:
+	if not transitioning:
+		return
+	if transition_stage == "out":
+		transition_alpha = minf(1.0, transition_alpha + delta / 0.18)
+		if transition_alpha >= 1.0:
+			_gen_scene(transition_target)
+			transition_stage = "in"
+	elif transition_stage == "in":
+		transition_alpha = maxf(0.0, transition_alpha - delta / 0.2)
+		if transition_alpha <= 0.0:
+			transitioning = false
+			transition_stage = ""
+	game_ui.set_fade_alpha(transition_alpha)
 
 
 # ================= 地图生成 =================
 
 func _gen_scene(id: String) -> void:
 	G.cur = id
-	map = []
-	for y in ROWS:
-		var row := []
+	if layout_cache.has(id):
+		var layout: Dictionary = layout_cache[id]
+		map = layout.map
+		home = layout.home
+		exits = layout.exits
+		practice_nodes = layout.practice_nodes
+		observe_nodes = layout.observe_nodes
+	else:
+		# 同一天内同一场景使用固定种子；只有新的一天清空缓存后才会换布局。
+		rng.seed = int(day_seed) ^ hash(id)
+		map = []
+		for y in ROWS:
+			var row := []
+			for x in COLS:
+				row.append(T_GRASS)
+			map.append(row)
 		for x in COLS:
-			row.append(T_GRASS)
-		map.append(row)
-	for x in COLS:
-		map[0][x] = T_WALL
-		map[ROWS - 1][x] = T_WALL
-	for y in ROWS:
-		map[y][0] = T_WALL
-		map[y][COLS - 1] = T_WALL
+			map[0][x] = T_WALL
+			map[ROWS - 1][x] = T_WALL
+		for y in ROWS:
+			map[y][0] = T_WALL
+			map[y][COLS - 1] = T_WALL
+		var hx := int(COLS / 2)
+		var hy := int(ROWS / 2)
+		map[hy][hx] = T_ROAD
+		for x in COLS:
+			if map[hy][x] == T_GRASS:
+				map[hy][x] = T_ROAD
+		for y in ROWS:
+			if map[y][hx] == T_GRASS:
+				map[y][hx] = T_ROAD
+		home = {}
+		var sc := _scene(id)
+		if sc.theme == "home":
+			map[hy][hx] = T_HOME
+			home = {"x": hx, "y": hy}
+		var b = THEME_BUILD[sc.theme]
+		_place_b(T_OFFICE, b.office)
+		_place_b(T_PARK, b.park)
+		_place_b(T_STATION, b.station)
+		_place_b(T_SHOP, b.shop)
+		_gen_exits(id)
+		_gen_practices(id)
+		_gen_observes(id)
+		layout_cache[id] = {
+			"map": map,
+			"home": home,
+			"exits": exits,
+			"practice_nodes": practice_nodes,
+			"observe_nodes": observe_nodes,
+		}
 	var hx := int(COLS / 2)
 	var hy := int(ROWS / 2)
-	map[hy][hx] = T_ROAD
-	for x in COLS:
-		if map[hy][x] == T_GRASS:
-			map[hy][x] = T_ROAD
-	for y in ROWS:
-		if map[y][hx] == T_GRASS:
-			map[y][hx] = T_ROAD
-	home = {}
-	var sc := _scene(id)
-	if sc.theme == "home":
-		map[hy][hx] = T_HOME
-		home = {"x": hx, "y": hy}
-	var b = THEME_BUILD[sc.theme]
-	_place_b(T_OFFICE, b.office)
-	_place_b(T_PARK, b.park)
-	_place_b(T_STATION, b.station)
-	_place_b(T_SHOP, b.shop)
-	_gen_exits(id)
-	_gen_practices(id)
-	_gen_observes(id)
 	if not home.is_empty():
 		player.pos = Vector2(home.x * TILE + TILE * 0.5, home.y * TILE + TILE * 0.5)
 	else:
@@ -475,6 +573,9 @@ func _gen_scene(id: String) -> void:
 	has_target = false
 	drag_start = Vector2.ZERO
 	drag_cur = Vector2.ZERO
+	if is_instance_valid(camera):
+		camera.position = player.pos
+		camera.zoom = Vector2.ONE * camera_normal_zoom
 
 
 func _scene(id: String) -> Dictionary:
@@ -527,6 +628,10 @@ func _practice_key(scene_id: String, data: Dictionary) -> String:
 	return scene_id + ":" + str(data.id)
 
 
+func _observe_key(scene_id: String, data: Dictionary) -> String:
+	return scene_id + ":" + str(data.id)
+
+
 func _gen_practices(id: String) -> void:
 	practice_nodes = []
 	var list = PRACTICES.get(id, [])
@@ -546,19 +651,20 @@ func _gen_practices(id: String) -> void:
 
 func _gen_observes(id: String) -> void:
 	observe_nodes = []
-	if OBSERVE_POINTS.has(id):
-		var d = OBSERVE_POINTS[id]
-		if not done_observes.get(d.name, false):
-			var placed := false
-			for _tr in range(80):
-				if placed:
-					break
-				var x := 2 + rng.randi_range(0, COLS - 5)
-				var y := 2 + rng.randi_range(0, ROWS - 5)
-				if map[y][x] != T_GRASS:
-					continue
-				observe_nodes.append({"data": d, "pos": Vector2(x * TILE + TILE * 0.5, y * TILE + TILE * 0.5)})
-				placed = true
+	if not daily_observe_scenes.has(id) or not OBSERVE_POINTS.has(id):
+		return
+	var d = OBSERVE_POINTS[id]
+	var completed: bool = done_observes.get(_observe_key(id, d), false)
+	var placed := false
+	for _tr in range(80):
+		if placed:
+			break
+		var x := 2 + rng.randi_range(0, COLS - 5)
+		var y := 2 + rng.randi_range(0, ROWS - 5)
+		if map[y][x] != T_GRASS:
+			continue
+		observe_nodes.append({"data": d, "pos": Vector2(x * TILE + TILE * 0.5, y * TILE + TILE * 0.5), "completed": completed})
+		placed = true
 
 
 func _can_walk(px: float, py: float) -> bool:
@@ -603,6 +709,8 @@ func _nearest_observe():
 	var best = null
 	var bd := 40.0 * 40.0
 	for n in observe_nodes:
+		if n.get("completed", false):
+			continue
 		var d: float = (n.pos - player.pos).length_squared()
 		if d < bd:
 			bd = d
@@ -613,12 +721,14 @@ func _nearest_observe():
 # ================= 经营与探索逻辑 =================
 
 func _interact_explore() -> void:
+	if transitioning:
+		return
 	if world_map_open:
 		_close_world_map()
 		return
 	var ex = _on_exit()
 	if ex != null:
-		_gen_scene(ex.to)
+		_request_scene_switch(ex.to)
 		return
 	var obs = _nearest_observe()
 	if obs != null:
@@ -634,7 +744,6 @@ func _interact_explore() -> void:
 func _start_explore() -> void:
 	G.phase = "explore"
 	G.explore_time = explore_limit
-	done_observes = {}
 	_gen_scene("home")
 	_hint("出门探索！找到具体的人或事，按 E 互动。剩余 " + str(int(explore_limit)) + " 秒")
 	_story("第 " + str(G.day) + " 天，你走出出租屋，去看看这座城市。")
@@ -643,14 +752,18 @@ func _start_explore() -> void:
 func _end_explore() -> void:
 	# 超时会中断任何进行中的 QTE，且不结算未完成实践。
 	practice_active = null
-	qte_resolved = false
-	qte_result = ""
-	qte_success = false
-	qte_result_time = 0.0
+	qte_cooldown_left = 0.0
+	practice_progress = 0.0
+	qte_ready = true
 	world_map_open = false
 	paused = false
+	transitioning = false
+	transition_stage = ""
+	transition_alpha = 0.0
+	game_ui.set_fade_alpha(0.0)
 	G.phase = "hub"
 	G.day = G.day + 1
+	_begin_new_day()
 	_gen_scene("home")
 	_story("夜色深了，你回到出租屋。这是第 " + str(G.day) + " 天。")
 
@@ -660,15 +773,14 @@ func _start_practice(node) -> void:
 		_hint("这件事已经完成了")
 		return
 	practice_active = node
-	practice_time = node.data.time
-	qte_pointer_deg = -qte_swing_amplitude_deg
-	qte_swing_direction = 1.0
-	qte_resolved = false
-	qte_result = ""
-	qte_success = false
-	qte_result_time = 0.0
+	practice_progress = 0.0
+	practice_base_time = maxf(0.1, float(node.data.time))
+	practice_time = practice_base_time
+	qte_cooldown_left = 0.0
+	qte_clicks = 0
+	qte_ready = true
 	G.phase = "practice"
-	_hint("正在「" + node.data.name + "」… 把握绿色区域")
+	_hint("正在「" + node.data.name + "」… 点击转圈按钮加速")
 
 
 func _finish_practice() -> void:
@@ -691,15 +803,24 @@ func _finish_practice() -> void:
 
 
 func _start_observe(node) -> void:
+	if node.get("completed", false):
+		_hint("这个观察点今天已经看过了")
+		return
 	practice_active = node
 	G.phase = "observe"
 
 
 func _confirm_observe() -> void:
+	if practice_active == null:
+		return
 	var node = practice_active
 	var d = node.data
+	if done_observes.get(_observe_key(G.cur, d), false):
+		_close_observe()
+		return
 	G.notes = G.notes + 1
-	done_observes[d.name] = true
+	done_observes[_observe_key(G.cur, d)] = true
+	node.completed = true
 	_story("你看见了「" + d.name + "」藏在" + EMOTIONS[d.emotion].name + "背后的心事。")
 	_hint("获得 1 张社会观察记录")
 	practice_active = null
@@ -750,6 +871,30 @@ func _craft_base_value() -> int:
 	return value
 
 
+func _node_positions(nodes: Array) -> Array:
+	var positions := []
+	for node in nodes:
+		positions.append(node.pos)
+	return positions
+
+
+func _world_map_scenes() -> Array:
+	var result := []
+	for scene in SCENES:
+		var exit_names := []
+		for link in LINKS:
+			if link.a == scene.id or link.b == scene.id:
+				exit_names.append(CONN[link.type].name)
+		result.append({
+			"id": scene.id,
+			"name": scene.name,
+			"current": scene.id == G.cur,
+			"explored": bool(G.explored.get(scene.id, false)),
+			"exits": exit_names,
+		})
+	return result
+
+
 func _sync_ui() -> void:
 	if not is_instance_valid(game_ui) or G.is_empty():
 		return
@@ -772,6 +917,19 @@ func _sync_ui() -> void:
 		"craft_value": base_value,
 		"craft_preview": preview,
 		"craft_use_note": craft_use_note,
+		"minimap_open": minimap,
+		"world_map_open": world_map_open,
+		"map": map,
+		"cols": COLS,
+		"rows": ROWS,
+		"tile": TILE,
+		"player_pos": player.pos,
+		"practice_positions": _node_positions(practice_nodes),
+		"observe_positions": _node_positions(observe_nodes),
+		"links": LINKS,
+		"connections": CONN,
+		"node_anchors": NODE_POS,
+		"scenes": _world_map_scenes(),
 	}
 	if practice_active != null:
 		var d: Dictionary = practice_active.data
@@ -780,17 +938,18 @@ func _sync_ui() -> void:
 		data["practice_icon"] = d.get("icon", "res://assets/people/commuter.svg")
 		data["practice_total"] = float(d.get("time", 1.0))
 		data["practice_time"] = practice_time
+		data["practice_progress_ratio"] = practice_progress
+		data["practice_percent"] = int(round(practice_progress * 100.0))
 		data["quality_name"] = QUALITIES[str(d.get("quality", "common"))].name
-		data["qte_pointer"] = qte_pointer_deg
-		data["qte_green_start"] = qte_green_start_deg
-		data["qte_green_arc"] = qte_green_arc_deg
-		data["qte_result"] = qte_result
-		data["qte_success"] = qte_success
-		data["qte_resolved"] = qte_resolved
-		data["qte_fail_penalty"] = qte_fail_time_penalty
+		data["qte_ready"] = qte_ready
+		data["qte_cooldown_left"] = qte_cooldown_left
+		data["qte_cooldown_total"] = qte_cooldown
+		data["qte_clicks"] = qte_clicks
+		data["qte_screen_pos"] = get_viewport().get_canvas_transform() * (practice_active.pos + Vector2(0, -58))
 		data["observe_name"] = d.get("name", "")
 		data["observe_desc"] = d.get("desc", "")
 		data["observe_icon"] = d.get("icon", "res://assets/people/commuter.svg")
+		data["observe_screen_pos"] = get_viewport().get_canvas_transform() * practice_active.pos
 		var emotion: String = str(d.get("emotion", "tired"))
 		data["observe_emotion"] = EMOTIONS[emotion].name
 	game_ui.sync_ui(data)
@@ -817,10 +976,6 @@ func _draw() -> void:
 		draw_string(ui_font, f.pos, f.text, HORIZONTAL_ALIGNMENT_CENTER, -1, 12, c)
 	if G.phase == "explore":
 		_draw_near_hint()
-		if minimap:
-			_draw_minimap()
-		if world_map_open:
-			_draw_world_map()
 
 
 func _draw_tile(x: int, y: int, t: int) -> void:
@@ -877,19 +1032,25 @@ func _draw_observe_node(n) -> void:
 	var p: Vector2 = n.pos
 	draw_circle(p + Vector2(0, 14), 12.0, Color(0.0, 0.0, 0.0, 0.15))
 	var texture: Texture2D = PERSON_TEX.get(n.data.id, TEX_NAILONG)
-	draw_texture_rect(texture, Rect2(p - Vector2(16, 22), Vector2(32, 40)), false)
-	draw_arc(p + Vector2(0, 2), 19.0, 0.0, TAU, 32, Color("d8a73f"), 2.0)
-	draw_circle(p + Vector2(15, -15), 8.0, Color("fff6dc"))
-	draw_string(ui_font, p + Vector2(11, -12), "观", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("8c6a2d"))
-	var name: String = n.data.name
+	var completed: bool = n.get("completed", false)
+	var tint := Color(0.55, 0.58, 0.57, 0.72) if completed else Color.WHITE
+	draw_texture_rect(texture, Rect2(p - Vector2(16, 22), Vector2(32, 40)), false, tint)
+	if not completed:
+		draw_arc(p + Vector2(0, 2), 19.0, 0.0, TAU, 32, Color("d8a73f"), 2.0)
+		draw_circle(p + Vector2(15, -15), 8.0, Color("fff6dc"))
+		draw_string(ui_font, p + Vector2(11, -12), "观", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("8c6a2d"))
+	var name: String = n.data.name + (" · 已观察" if completed else "")
+	var text_color := Color("c7cbc5") if completed else Color.WHITE
 	var w := ui_font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x + 8.0
 	draw_rect(Rect2(p.x - w * 0.5, p.y - 36, w, 14), Color(0.15, 0.18, 0.18, 0.82))
-	draw_string(ui_font, Vector2(p.x - w * 0.5 + 4, p.y - 27), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
+	draw_string(ui_font, Vector2(p.x - w * 0.5 + 4, p.y - 27), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, text_color)
 
 
 func _draw_player() -> void:
 	var p: Vector2 = player.pos
 	draw_circle(p + Vector2(0, 13), 13.0, Color(0.15, 0.18, 0.16, 0.2))
+	draw_circle(p + Vector2(0, -9), 21.0, Color(0.94, 0.78, 0.31, 0.12))
+	draw_arc(p + Vector2(0, -9), 20.0, 0.0, TAU, 32, Color(0.94, 0.78, 0.31, 0.42), 1.5)
 	draw_texture_rect(TEX_NAILONG, Rect2(p - Vector2(15, 32), Vector2(30, 40)), false)
 	if player.dir == "left":
 		draw_circle(p + Vector2(-14, -2), 2.0, Color("f6e4a4"))
@@ -921,102 +1082,6 @@ func _tip(msg: String, pos: Vector2) -> void:
 	var w := ui_font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x + 14.0
 	draw_rect(Rect2(pos.x - w * 0.5, pos.y - 12, w, 18), Color(0.08, 0.08, 0.24, 0.82))
 	draw_string(ui_font, Vector2(pos.x - w * 0.5 + 7, pos.y + 1), msg, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color.WHITE)
-
-
-func _draw_minimap() -> void:
-	var mw := 140.0
-	var mh := 84.0
-	var mx := float(W) - mw - 8.0
-	var my := 8.0
-	var cw := mw / COLS
-	var ch := mh / ROWS
-	draw_rect(Rect2(mx - 4, my - 4, mw + 8, mh + 8), Color(0.08, 0.08, 0.16, 0.82))
-	for y in ROWS:
-		for x in COLS:
-			var t: int = map[y][x]
-			var c := Color("3d3d52")
-			if t == T_ROAD:
-				c = Color("888888")
-			elif t == T_HOME:
-				c = Color("9370db")
-			elif t == T_OFFICE:
-				c = Color("5f9ea0")
-			elif t == T_PARK:
-				c = Color("3cb371")
-			elif t == T_STATION:
-				c = Color("b8860b")
-			elif t == T_SHOP:
-				c = Color("ff8c00")
-			elif t == T_EXIT:
-				c = Color("e6a817")
-			elif t == T_GRASS:
-				c = Color("55684a")
-			elif t == T_WALL:
-				c = Color("22222e")
-			draw_rect(Rect2(mx + x * cw, my + y * ch, cw - 0.5, ch - 0.5), c)
-	for n in practice_nodes:
-		draw_rect(Rect2(mx + n.pos.x / TILE * cw - 1.5, my + n.pos.y / TILE * ch - 1.5, 3, 3), Color("e6a817"))
-	for n in observe_nodes:
-		draw_rect(Rect2(mx + n.pos.x / TILE * cw - 1.5, my + n.pos.y / TILE * ch - 1.5, 3, 3), Color("9370db"))
-	var pc := Vector2(mx + player.pos.x / TILE * cw, my + player.pos.y / TILE * ch)
-	draw_circle(pc, 3.0, Color("f4a8c8"))
-	draw_arc(pc, 3.0, 0.0, TAU, 16, Color.WHITE, 1.0)
-	draw_string(ui_font, Vector2(mx, my + mh + 12), "小地图", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
-
-
-func _draw_world_map() -> void:
-	draw_rect(Rect2(0, 0, W, VIEW_H), Color("e6e1d6"))
-	draw_rect(Rect2(8, 8, W - 16, VIEW_H - 16), Color("cfc8b8"), false, 2.0)
-	draw_string(ui_font, Vector2(24, 36), "城市地图", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("403d38"))
-	draw_string(ui_font, Vector2(W - 150, 34), "M / ESC 关闭", HORIZONTAL_ALIGNMENT_RIGHT, 126.0, 11, Color("6f706b"))
-	for l in LINKS:
-		var a: Vector2 = NODE_POS[l.a]
-		var b: Vector2 = NODE_POS[l.b]
-		var col := Color(CONN[l.type].color)
-		var dash := 0.0
-		if l.type == "metro":
-			dash = 6.0
-		elif l.type == "underpass":
-			dash = 3.0
-		if dash > 0.0:
-			draw_dashed_line(a, b, col, 3.0, dash)
-		else:
-			draw_line(a, b, col, 3.0)
-	for s in SCENES:
-		var p: Vector2 = NODE_POS[s.id]
-		var explored: bool = G.explored.get(s.id, false)
-		var cur: bool = G.cur == s.id
-		var card := Rect2(p.x - 54, p.y - 38, 108, 76)
-		if not explored:
-			draw_texture_rect(TEX_UI_NEUTRAL, card, false, Color(0.9, 0.9, 0.87, 0.9))
-			draw_string(ui_font, Vector2(card.position.x, p.y + 2), "？", HORIZONTAL_ALIGNMENT_CENTER, card.size.x, 22, Color("9c9b94"))
-			draw_string(ui_font, Vector2(card.position.x, p.y + 24), "未探索", HORIZONTAL_ALIGNMENT_CENTER, card.size.x, 11, Color("9c9b94"))
-		else:
-			draw_texture_rect(TEX_UI_WARM if cur else TEX_UI_NEUTRAL, card, false)
-			draw_string(ui_font, Vector2(card.position.x, p.y - 12), s.name, HORIZONTAL_ALIGNMENT_CENTER, card.size.x, 15, Color("403d38"))
-			var ex_names := []
-			for l in LINKS:
-				if l.a == s.id or l.b == s.id:
-					ex_names.append(CONN[l.type].name)
-			draw_string(ui_font, Vector2(card.position.x, p.y + 10), "出口：" + "、".join(ex_names), HORIZONTAL_ALIGNMENT_CENTER, card.size.x, 9, Color("6f706b"))
-			if cur:
-				draw_string(ui_font, Vector2(card.position.x, p.y + 28), "● 你在这里", HORIZONTAL_ALIGNMENT_CENTER, card.size.x, 10, Color("9b7025"))
-	var legend_y := VIEW_H - 26.0
-	var legend := [
-		{"type": "metro", "x": 20.0},
-		{"type": "bridge", "x": 170.0},
-		{"type": "underpass", "x": 300.0},
-		{"type": "elevator", "x": 450.0},
-	]
-	for item in legend:
-		var info: Dictionary = CONN[item.type]
-		var col := Color(info.color)
-		if item.type == "metro" or item.type == "underpass":
-			draw_dashed_line(Vector2(item.x, legend_y - 4), Vector2(item.x + 24, legend_y - 4), col, 3.0, 5.0)
-		else:
-			draw_line(Vector2(item.x, legend_y - 4), Vector2(item.x + 24, legend_y - 4), col, 3.0)
-		draw_string(ui_font, Vector2(item.x + 30, legend_y), info.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("5f5e5a"))
-	draw_string(ui_font, Vector2(W - 130, legend_y), "灰色为未探索", HORIZONTAL_ALIGNMENT_RIGHT, 110.0, 10, Color("77766f"))
 
 
 func _toggle_minimap() -> void:
