@@ -108,6 +108,19 @@ var target := Vector2.ZERO
 var has_target := false
 var rng := RandomNumberGenerator.new()
 
+# —— 互动界面状态 ——
+var ui_mode := "none"  # none / observe / craft / choice
+var observe_npcs: Array = []
+var observe_idx := 0
+var craft_icons := ["微笑", "大笑", "拥抱", "陪伴", "沉默"]
+var craft_seq: Array = []
+var drag_from := -1
+var drag_from_seq := -1
+var drag_pos := Vector2.ZERO
+var choices: Array = []
+var choice_idx := 0
+var ui_anim := 0.0
+
 
 func _ready() -> void:
 	rng.randomize()
@@ -128,6 +141,9 @@ func _start() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if ui_mode != "none":
+		_input_ui(event)
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_E:
@@ -168,8 +184,12 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
-	if not paused:
+	if ui_mode == "none" and not paused:
 		_update(delta)
+	if ui_mode != "none":
+		ui_anim = minf(1.0, ui_anim + delta * 4.0)
+	else:
+		ui_anim = 0.0
 	queue_redraw()
 
 
@@ -430,19 +450,12 @@ func _interact() -> void:
 	if ex != null:
 		_gen_scene(ex.to)
 		return
-	var n = _nearest_npc()
-	if n != null:
-		n.revealed = true
-		if n.sur != n.real:
-			G.inv[n.real] = int(G.inv.get(n.real, 0)) + 2
-			G.mood = minf(100.0, G.mood + 4.0)
-			_story("你听懂了——「" + EMOTIONS[n.sur].name + "」背后其实是「" + EMOTIONS[n.real].name + "」。")
-			_hint("揭示真实情绪「" + EMOTIONS[n.real].name + "」碎片+2")
-			_float(n.pos.x, n.pos.y - 20.0, "真相·" + EMOTIONS[n.real].name, "3cb371")
+	var near := _near_npcs()
+	if near.size() > 0:
+		if G.act >= 3:
+			_open_choice(near)
 		else:
-			G.inv[n.real] = int(G.inv.get(n.real, 0)) + 1
-			G.mood = minf(100.0, G.mood + 3.0)
-			_hint("真实的" + EMOTIONS[n.real].name + "，碎片+1")
+			_open_observe(near)
 		return
 	if charge_shard != null:
 		var s = charge_shard
@@ -454,12 +467,12 @@ func _interact() -> void:
 		charge_shard = null
 		return
 	if _at_home():
-		_craft()
+		_open_craft()
 		return
 	_hint("这里没有可互动的东西")
 
 
-func _craft() -> void:
+func _do_craft() -> void:
 	var total := 0
 	for k in G.inv.keys():
 		total += int(G.inv[k])
@@ -467,15 +480,190 @@ func _craft() -> void:
 	if total == 0:
 		_hint("还没有碎片，先去观察采集")
 		return
-	G.wave = G.wave + total * 5.0
+	var bonus := 0
+	if craft_seq.size() >= 3:
+		bonus = 10
+	G.wave = G.wave + total * 5.0 + bonus
 	G.mood = minf(100.0, G.mood + 6.0)
-	_story("你用 " + str(total) + " 个碎片创作了一件作品，累积了声波能量。")
-	_hint("创作完成！声波能量 +" + str(total * 5))
-	_float(player.pos.x, player.pos.y - 16.0, "创作 声波+" + str(total * 5), "e6a817")
+	if bonus > 0:
+		_story("你用 " + str(total) + " 个碎片创作了一件作品，编排完整、灵感迸发。")
+	else:
+		_story("你用 " + str(total) + " 个碎片创作了一件作品。")
+	_hint("创作完成！声波 +" + str(total * 5 + bonus))
+	_float(player.pos.x, player.pos.y - 16.0, "创作 声波+" + str(total * 5 + bonus), "e6a817")
 	if G.wave >= 50.0 and G.act < 2:
 		_set_act(2)
 	if G.wave >= 100.0 and G.act < 3:
 		_set_act(3)
+	craft_seq = []
+
+
+func _near_npcs() -> Array:
+	var out: Array = []
+	for n in npcs:
+		if (n.pos - player.pos).length() < 48.0:
+			out.append(n)
+	return out
+
+
+func _open_observe(near: Array) -> void:
+	ui_mode = "observe"
+	observe_npcs = near
+	observe_idx = 0
+	ui_anim = 0.0
+
+
+func _open_craft() -> void:
+	ui_mode = "craft"
+	craft_seq = []
+	drag_from = -1
+	drag_from_seq = -1
+	ui_anim = 0.0
+
+
+func _open_choice(near: Array) -> void:
+	ui_mode = "choice"
+	observe_npcs = near
+	choice_idx = 0
+	choices = [
+		{"icon": "伴", "text": "静静地陪着它"},
+		{"icon": "笑", "text": "试着逗它笑"},
+		{"icon": "默", "text": "只是待着，什么也不说"},
+		{"icon": "传", "text": "把笑传出去"},
+	]
+	ui_anim = 0.0
+
+
+func _reveal_npc(n, _mode: int) -> void:
+	n.revealed = true
+	if n.sur != n.real:
+		G.inv[n.real] = int(G.inv.get(n.real, 0)) + 2
+		G.mood = minf(100.0, G.mood + 4.0)
+		_story("你听懂了——「" + EMOTIONS[n.sur].name + "」背后其实是「" + EMOTIONS[n.real].name + "」。")
+		_hint("揭示真实情绪「" + EMOTIONS[n.real].name + "」碎片+2")
+		_float(n.pos.x, n.pos.y - 20.0, "真相·" + EMOTIONS[n.real].name, "3cb371")
+	else:
+		G.inv[n.real] = int(G.inv.get(n.real, 0)) + 1
+		G.mood = minf(100.0, G.mood + 3.0)
+		_hint("真实的" + EMOTIONS[n.real].name + "，碎片+1")
+
+
+func _apply_choice(n, idx: int) -> void:
+	var c = choices[idx]
+	if idx == 3:
+		for m in npcs:
+			if not m.revealed:
+				m.revealed = true
+				G.inv[m.real] = int(G.inv.get(m.real, 0)) + 1
+		G.mood = maxf(0.0, G.mood - 5.0)
+		wave_fx.append({"pos": player.pos, "r": 8.0})
+		_story("你把笑传了出去，让每个人的真实情绪浮出水面。")
+	else:
+		n.revealed = true
+		G.inv[n.real] = int(G.inv.get(n.real, 0)) + 2
+		G.mood = minf(100.0, G.mood + 4.0)
+		_story("你选择「" + c.text + "」，它放下了防备。")
+
+
+func _input_ui(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_ESCAPE:
+				_ui_cancel()
+			KEY_E:
+				_ui_confirm()
+			KEY_LEFT, KEY_A:
+				_ui_move(-1)
+			KEY_RIGHT, KEY_D:
+				_ui_move(1)
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_ui_mouse_down(get_global_mouse_position())
+		else:
+			_ui_mouse_up(get_global_mouse_position())
+	elif event is InputEventMouseMotion:
+		_ui_mouse_move(get_global_mouse_position())
+
+
+func _ui_move(dir: int) -> void:
+	if ui_mode == "observe" and observe_npcs.size() > 1:
+		observe_idx = (observe_idx + dir + observe_npcs.size()) % observe_npcs.size()
+	elif ui_mode == "choice":
+		choice_idx = (choice_idx + dir + choices.size()) % choices.size()
+
+
+func _ui_confirm() -> void:
+	if ui_mode == "observe":
+		_reveal_npc(observe_npcs[observe_idx], 1)
+		ui_mode = "none"
+	elif ui_mode == "choice":
+		_apply_choice(observe_npcs[0], choice_idx)
+		ui_mode = "none"
+	elif ui_mode == "craft":
+		_do_craft()
+		ui_mode = "none"
+
+
+func _ui_cancel() -> void:
+	ui_mode = "none"
+	drag_from = -1
+	drag_from_seq = -1
+
+
+func _ui_mouse_down(pos: Vector2) -> void:
+	if ui_mode == "observe":
+		_ui_confirm()
+	elif ui_mode == "choice":
+		_ui_confirm()
+	elif ui_mode == "craft":
+		for i in craft_icons.size():
+			var r := _craft_belt_rect(i)
+			if r.has_point(pos):
+				drag_from = i
+				drag_pos = pos
+				return
+		for i in craft_seq.size():
+			var r := _craft_slot_rect(i)
+			if r.has_point(pos):
+				drag_from_seq = i
+				drag_pos = pos
+				return
+
+
+func _ui_mouse_move(pos: Vector2) -> void:
+	drag_pos = pos
+
+
+func _ui_mouse_up(pos: Vector2) -> void:
+	if ui_mode != "craft":
+		return
+	if drag_from >= 0:
+		if _craft_grid_rect().has_point(pos) and craft_seq.size() < 5:
+			craft_seq.append(drag_from)
+		drag_from = -1
+	elif drag_from_seq >= 0:
+		if not _craft_grid_rect().has_point(pos):
+			craft_seq.remove_at(drag_from_seq)
+		drag_from_seq = -1
+
+
+func _craft_grid_rect() -> Rect2:
+	return Rect2(60, 130, 560, 90)
+
+
+func _craft_slot_rect(i: int) -> Rect2:
+	return Rect2(60 + i * 104, 130, 88, 90)
+
+
+func _craft_belt_rect(i: int) -> Rect2:
+	return Rect2(60 + i * 118, 360, 102, 80)
+
+
+func _draw_arrow(from: Vector2, to: Vector2) -> void:
+	var dir := (to - from).normalized()
+	var p2 := to - dir.rotated(0.4) * 12.0
+	var p3 := to - dir.rotated(-0.4) * 12.0
+	draw_colored_polygon(PackedVector2Array([to, p2, p3]), Color("e6a817"))
 
 
 func _try_wave() -> void:
@@ -570,6 +758,12 @@ func _draw() -> void:
 	_draw_hud()
 	if world_map_open:
 		_draw_world_map()
+	if ui_mode == "observe":
+		_draw_observe_ui()
+	elif ui_mode == "craft":
+		_draw_craft_ui()
+	elif ui_mode == "choice":
+		_draw_choice_ui()
 
 
 func _draw_tile(x: int, y: int, t: int) -> void:
@@ -801,3 +995,109 @@ func _draw_world_map() -> void:
 			if cur:
 				draw_string(ui_font, Vector2(left, p.y + 20), "● 你在这里", HORIZONTAL_ALIGNMENT_CENTER, 96.0, 10, Color("e6a817"))
 	draw_string(ui_font, Vector2(10, VIEW_H - 20), "连接：地铁线 / 天桥 / 地下通道 / 电梯 ｜ 灰色为未探索 ｜ M 或 ESC 关闭", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
+
+
+func _draw_observe_ui() -> void:
+	draw_rect(Rect2(0, 0, W, VIEW_H), Color(0.08, 0.08, 0.12, 0.55))
+	var n = observe_npcs[observe_idx]
+	var card := Rect2(90, 120, 500, 200)
+	draw_rect(card, Color(1.0, 0.97, 0.86, 0.95))
+	draw_rect(card, Color("e6a817"), false, 3.0)
+	var ax := card.position.x + 50.0
+	var ay := card.position.y + 60.0
+	draw_circle(Vector2(ax, ay), 28.0, Color("7fb2c9"))
+	draw_arc(Vector2(ax, ay), 28.0, 0.0, TAU, 32, Color("5b8ca6"), 2.0)
+	draw_circle(Vector2(ax - 10, ay - 6), 4.0, Color.WHITE)
+	draw_circle(Vector2(ax + 10, ay - 6), 4.0, Color.WHITE)
+	draw_circle(Vector2(ax - 10, ay - 6), 2.0, Color("333333"))
+	draw_circle(Vector2(ax + 10, ay - 6), 2.0, Color("333333"))
+	var label: String = n.sur
+	var label_name: String = EMOTIONS[label].name
+	var line: String = n.line
+	var lc := Color(EMOTIONS[label].color)
+	var lw := ui_font.get_string_size(label_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 20.0
+	draw_rect(Rect2(ax - lw * 0.5, ay + 36, lw, 26), lc)
+	draw_string(ui_font, Vector2(ax - lw * 0.5 + 10, ay + 54), label_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+	draw_string(ui_font, Vector2(ax + 50, ay - 24), "它头顶写着「" + label_name + "」", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("26215c"))
+	draw_string(ui_font, Vector2(ax + 50, ay), line, HORIZONTAL_ALIGNMENT_LEFT, 380.0, 13, Color("5f5e5a"))
+	var from := Vector2(card.position.x + card.size.x * 0.5, card.position.y + card.size.y)
+	var to: Vector2 = n.pos
+	draw_line(from, to, Color("e6a817"), 3.0)
+	_draw_arrow(from, to)
+	var rx := 340.0
+	var ry := 400.0
+	draw_circle(Vector2(rx, ry), 30.0, Color("f4c542"))
+	draw_arc(Vector2(rx, ry), 30.0, 0.0, TAU, 32, Color("c060a0"), 2.0)
+	draw_circle(Vector2(rx - 10, ry - 6), 6.0, Color.WHITE)
+	draw_circle(Vector2(rx + 10, ry - 6), 6.0, Color.WHITE)
+	draw_circle(Vector2(rx - 10, ry - 6), 3.0, Color("333333"))
+	draw_circle(Vector2(rx + 10, ry - 6), 3.0, Color("333333"))
+	draw_arc(Vector2(rx, ry + 4), 10.0, 0.15, PI - 0.15, 16, Color("a04080"), 2.0)
+	draw_string(ui_font, Vector2(rx, ry + 44), "奶龙想更靠近一点", HORIZONTAL_ALIGNMENT_CENTER, 200.0, 12, Color("26215c"))
+	if observe_npcs.size() > 1:
+		draw_string(ui_font, Vector2(10, VIEW_H - 52), "附近还有 " + str(observe_npcs.size() - 1) + " 个人（←→ 切换）", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("e6a817"))
+	draw_string(ui_font, Vector2(10, VIEW_H - 28), "E 揭示真实情绪 · ESC 关闭", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
+
+
+func _draw_craft_ui() -> void:
+	draw_rect(Rect2(0, 0, W, VIEW_H), Color(0.08, 0.08, 0.12, 0.55))
+	draw_string(ui_font, Vector2(60, 70), "今晚创作 · 笑计划表", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("e6a817"))
+	draw_rect(_craft_grid_rect(), Color(1.0, 1.0, 1.0, 0.08))
+	draw_rect(_craft_grid_rect(), Color("e6a817"), false, 2.0)
+	for i in 5:
+		var r := _craft_slot_rect(i)
+		draw_rect(r, Color(1.0, 1.0, 1.0, 0.05))
+		draw_rect(r, Color(1.0, 1.0, 1.0, 0.25), false, 1.0)
+	for i in craft_seq.size():
+		var r := _craft_slot_rect(i)
+		draw_circle(r.get_center(), 30.0, Color("f4c542"))
+		draw_arc(r.get_center(), 30.0, 0.0, TAU, 32, Color("c060a0"), 2.0)
+		draw_string(ui_font, r.get_center() + Vector2(0, 6), craft_icons[craft_seq[i]], HORIZONTAL_ALIGNMENT_CENTER, 60.0, 14, Color("26215c"))
+	for i in craft_icons.size():
+		var r := _craft_belt_rect(i)
+		var hover := drag_from == i
+		draw_rect(r, Color(1.0, 0.97, 0.86, 0.95))
+		draw_rect(r, Color("e6a817") if hover else Color("cecbf6"), false, 2.0)
+		draw_string(ui_font, r.get_center() + Vector2(0, 4), craft_icons[i], HORIZONTAL_ALIGNMENT_CENTER, 80.0, 16, Color("26215c"))
+	draw_string(ui_font, Vector2(60, 340), "创作带（拖到上方编排区）", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("5f5e5a"))
+	if drag_from >= 0:
+		draw_circle(drag_pos, 30.0, Color("f4c542"))
+		draw_arc(drag_pos, 30.0, 0.0, TAU, 32, Color("c060a0"), 2.0)
+		draw_string(ui_font, drag_pos + Vector2(0, 6), craft_icons[drag_from], HORIZONTAL_ALIGNMENT_CENTER, 60.0, 14, Color("26215c"))
+	var total := 0
+	for k in G.inv.keys():
+		total += int(G.inv[k])
+	draw_string(ui_font, Vector2(60, VIEW_H - 44), "碎片：" + str(total) + " ｜ 排满 3 个以上有灵感加成", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("26215c"))
+	draw_string(ui_font, Vector2(60, VIEW_H - 24), "E 创作 · ESC 取消 · 鼠标拖拽笑动作到编排区", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
+
+
+func _draw_choice_ui() -> void:
+	draw_rect(Rect2(0, 0, W, VIEW_H), Color(0.08, 0.08, 0.12, 0.55))
+	var cx := 340.0
+	var cy := 250.0
+	draw_circle(Vector2(cx, cy), 34.0, Color("f4c542"))
+	draw_arc(Vector2(cx, cy), 34.0, 0.0, TAU, 32, Color("c060a0"), 2.5)
+	draw_circle(Vector2(cx - 12, cy - 6), 6.0, Color.WHITE)
+	draw_circle(Vector2(cx + 12, cy - 6), 6.0, Color.WHITE)
+	draw_circle(Vector2(cx - 12, cy - 6), 3.0, Color("333333"))
+	draw_circle(Vector2(cx + 12, cy - 6), 3.0, Color("333333"))
+	draw_arc(Vector2(cx, cy + 6), 12.0, 0.15, PI - 0.15, 16, Color("a04080"), 2.0)
+	draw_string(ui_font, Vector2(cx, cy - 50), "笑，是一种选择", HORIZONTAL_ALIGNMENT_CENTER, 300.0, 16, Color("26215c"))
+	var radius := 130.0
+	var n := choices.size()
+	for i in n:
+		var ang := -PI / 2.0 + i * (TAU / n)
+		var pos := Vector2(cx, cy) + Vector2(cos(ang), sin(ang)) * radius
+		var selected := i == choice_idx
+		var cw := 150.0 if selected else 130.0
+		var ch := 70.0 if selected else 60.0
+		var card := Rect2(pos.x - cw * 0.5, pos.y - ch * 0.5, cw, ch)
+		var icon: String = choices[i].icon
+		var text: String = choices[i].text
+		if selected:
+			draw_circle(pos, cw * 0.5 + 10.0, Color(1.0, 0.85, 0.4, 0.25))
+		draw_rect(card, Color(1.0, 0.97, 0.86, 0.95))
+		draw_rect(card, Color("e6a817") if selected else Color("cecbf6"), false, 3.0 if selected else 2.0)
+		draw_string(ui_font, Vector2(card.position.x, card.position.y + 24), icon, HORIZONTAL_ALIGNMENT_CENTER, cw, 20, Color("c060a0"))
+		draw_string(ui_font, Vector2(card.position.x, card.position.y + 50), text, HORIZONTAL_ALIGNMENT_CENTER, cw, 12, Color("26215c"))
+	draw_string(ui_font, Vector2(10, VIEW_H - 24), "↑↓←→ 选择 · E 确认 · ESC 关闭", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
