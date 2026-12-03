@@ -9,7 +9,13 @@ const ROWS := 12
 const W := COLS * TILE
 const H := ROWS * TILE
 const VIEW_H := 520
-const EXPLORE_LIMIT := 60.0
+@export_range(30.0, 40.0, 1.0) var explore_limit: float = 35.0
+@export_group("QTE 圆环")
+@export_range(0.0, 359.0, 1.0) var qte_green_start_deg: float = 315.0
+@export_range(10.0, 180.0, 1.0) var qte_green_arc_deg: float = 70.0
+@export_range(30.0, 360.0, 1.0) var qte_swing_speed_deg: float = 150.0
+@export_range(20.0, 180.0, 1.0) var qte_swing_amplitude_deg: float = 135.0
+@export_range(0.0, 5.0, 0.5) var qte_fail_time_penalty: float = 1.0
 
 const T_GRASS := 0
 const T_ROAD := 1
@@ -20,6 +26,34 @@ const T_STATION := 5
 const T_SHOP := 6
 const T_WALL := 7
 const T_EXIT := 8
+
+const TEX_GRASS: Texture2D = preload("res://assets/env/tile_grass.svg")
+const TEX_ROAD: Texture2D = preload("res://assets/env/tile_road.svg")
+const TEX_WALL: Texture2D = preload("res://assets/env/tile_wall.svg")
+const TEX_HOME: Texture2D = preload("res://assets/env/building_home.svg")
+const TEX_OFFICE: Texture2D = preload("res://assets/env/building_office.svg")
+const TEX_PARK: Texture2D = preload("res://assets/env/building_park.svg")
+const TEX_STATION: Texture2D = preload("res://assets/env/building_station.svg")
+const TEX_SHOP: Texture2D = preload("res://assets/env/building_shop.svg")
+const TEX_EXIT: Texture2D = preload("res://assets/env/exit_arrow.svg")
+const TEX_NAILONG: Texture2D = preload("res://assets/people/nailong_world.svg")
+
+const PERSON_TEX := {
+	"programmer": preload("res://assets/people/programmer.svg"),
+	"receptionist": preload("res://assets/people/receptionist.svg"),
+	"flyer_youth": preload("res://assets/people/flyer_youth.svg"),
+	"commuter": preload("res://assets/people/commuter.svg"),
+	"musician": preload("res://assets/people/musician.svg"),
+	"fallen_elder": preload("res://assets/people/fallen_elder.svg"),
+	"student": preload("res://assets/people/student.svg"),
+	"solitary_elder": preload("res://assets/people/solitary_elder.svg"),
+	"vendor": preload("res://assets/people/vendor.svg"),
+	"intern": preload("res://assets/people/intern.svg"),
+	"waiting_woman": preload("res://assets/people/waiting_woman.svg"),
+	"thoughtful_youth": preload("res://assets/people/thoughtful_youth.svg"),
+}
+const TEX_UI_WARM: Texture2D = preload("res://assets/ui/panel_warm.svg")
+const TEX_UI_NEUTRAL: Texture2D = preload("res://assets/ui/panel_neutral.svg")
 
 var ui_font: SystemFont
 
@@ -62,10 +96,10 @@ var NODE_POS := {
 }
 
 var CONN := {
-	"elevator": {"name": "电梯", "color": "8a5a2b"},
-	"metro": {"name": "地铁线", "color": "5b7fa6"},
-	"bridge": {"name": "天桥", "color": "c9a227"},
-	"underpass": {"name": "地下通道", "color": "7a6fb0"},
+	"elevator": {"name": "电梯", "color": "9a7447"},
+	"metro": {"name": "地铁线", "color": "718b96"},
+	"bridge": {"name": "天桥", "color": "c2a85e"},
+	"underpass": {"name": "地下通道", "color": "8d8780"},
 }
 
 var THEME_BUILD := {
@@ -79,29 +113,29 @@ var THEME_BUILD := {
 # 社会实践点：具体的人或事（按场景），time=基础耗时，quality=产出碎片品质
 var PRACTICES := {
 	"office": [
-		{"name": "深夜加班的程序员", "desc": "对着屏幕叹气，键盘声在空荡的办公室里回响。", "time": 12.0, "quality": "rare"},
-		{"name": "前台强撑笑脸的接待员", "desc": "一整天没停过，笑容像贴在脸上的标签。", "time": 8.0, "quality": "common"},
+		{"id": "programmer", "icon": "res://assets/people/programmer.svg", "name": "深夜加班的程序员", "desc": "对着屏幕叹气，键盘声在空荡的办公室里回响。", "time": 12.0, "quality": "rare"},
+		{"id": "receptionist", "icon": "res://assets/people/receptionist.svg", "name": "前台强撑笑脸的接待员", "desc": "一整天没停过，笑容像贴在脸上的标签。", "time": 8.0, "quality": "common"},
 	],
 	"station": [
-		{"name": "发传单的年轻人", "desc": "递出去的传单，大多被随手丢掉。", "time": 6.0, "quality": "common"},
-		{"name": "等末班车的上班族", "desc": "盯着时刻表，眼皮直打架。", "time": 7.0, "quality": "common"},
-		{"name": "拉手风琴的街头艺人", "desc": "琴声在通道里飘着，没几个人停下。", "time": 14.0, "quality": "rare"},
+		{"id": "flyer_youth", "icon": "res://assets/people/flyer_youth.svg", "name": "发传单的年轻人", "desc": "递出去的传单，大多被随手丢掉。", "time": 6.0, "quality": "common"},
+		{"id": "commuter", "icon": "res://assets/people/commuter.svg", "name": "等末班车的上班族", "desc": "盯着时刻表，眼皮直打架。", "time": 7.0, "quality": "common"},
+		{"id": "musician", "icon": "res://assets/people/musician.svg", "name": "拉手风琴的街头艺人", "desc": "琴声在通道里飘着，没几个人停下。", "time": 14.0, "quality": "rare"},
 	],
 	"shop": [
-		{"name": "便利店门口摔倒的老人", "desc": "袋子散了一地，路人匆匆走过。", "time": 8.0, "quality": "common"},
-		{"name": "买泡面的学生", "desc": "一边算着零钱，一边盯着手机。", "time": 5.0, "quality": "common"},
+		{"id": "fallen_elder", "icon": "res://assets/people/fallen_elder.svg", "name": "便利店门口摔倒的老人", "desc": "袋子散了一地，路人匆匆走过。", "time": 8.0, "quality": "common"},
+		{"id": "student", "icon": "res://assets/people/student.svg", "name": "买泡面的学生", "desc": "一边算着零钱，一边盯着手机。", "time": 5.0, "quality": "common"},
 	],
 	"bridge": [
-		{"name": "天桥上发呆的独居老人", "desc": "看着车流，一直看到天黑。", "time": 13.0, "quality": "rare"},
-		{"name": "摆摊卖手工品的摊主", "desc": "每一件都是熬夜赶出来的。", "time": 9.0, "quality": "common"},
+		{"id": "solitary_elder", "icon": "res://assets/people/solitary_elder.svg", "name": "天桥上发呆的独居老人", "desc": "看着车流，一直看到天黑。", "time": 13.0, "quality": "rare"},
+		{"id": "vendor", "icon": "res://assets/people/vendor.svg", "name": "摆摊卖手工品的摊主", "desc": "每一件都是熬夜赶出来的。", "time": 9.0, "quality": "common"},
 	],
 }
 
 # 观察点：3 张图各 1 个（具体人事，产出一次性观察记录）
 var OBSERVE_POINTS := {
-	"office": {"name": "茶水间偷偷哭的实习生", "emotion": "tired", "desc": "躲在茶水间，肩膀一抖一抖。"},
-	"station": {"name": "深夜独自候车的女人", "emotion": "lonely", "desc": "抱着包，盯着漆黑的轨道。"},
-	"bridge": {"name": "望着车流发呆的年轻人", "emotion": "lonely", "desc": "站了很久，不知道在想什么。"},
+	"office": {"id": "intern", "icon": "res://assets/people/intern.svg", "name": "茶水间偷偷哭的实习生", "emotion": "tired", "desc": "躲在茶水间，肩膀一抖一抖。"},
+	"station": {"id": "waiting_woman", "icon": "res://assets/people/waiting_woman.svg", "name": "深夜独自候车的女人", "emotion": "lonely", "desc": "抱着包，盯着漆黑的轨道。"},
+	"bridge": {"id": "thoughtful_youth", "icon": "res://assets/people/thoughtful_youth.svg", "name": "望着车流发呆的年轻人", "emotion": "lonely", "desc": "站了很久，不知道在想什么。"},
 }
 
 # —— 状态 ——
@@ -129,10 +163,16 @@ var rng := RandomNumberGenerator.new()
 # 实践/QTE 状态
 var practice_active = null
 var practice_time := 0.0
-var done_practices := {}
 var done_observes := {}
+var qte_pointer_deg := 0.0
+var qte_swing_direction := 1.0
+var qte_resolved := false
+var qte_result := ""
+var qte_success := false
+var qte_result_time := 0.0
 var craft_use_note := false
 var ui_anim := 0.0
+@onready var game_ui = $UI/GameUI
 
 
 func _ready() -> void:
@@ -143,9 +183,8 @@ func _ready() -> void:
 
 
 func _start() -> void:
-	G = {"day": 1, "phase": "hub", "cur": "home", "explored": {"home": true}, "inv": {"common": 0, "rare": 0, "epic": 0}, "notes": 0, "money": 0, "fame": 0, "explore_time": 0.0}
+	G = {"day": 1, "phase": "hub", "cur": "home", "explored": {"home": true}, "inv": {"common": 0, "rare": 0, "epic": 0}, "notes": 0, "money": 0, "fame": 0, "explore_time": 0.0, "completed_practices": {}}
 	player = {"pos": Vector2.ZERO, "dir": "down", "collapsed": false}
-	done_practices = {}
 	done_observes = {}
 	practice_active = null
 	craft_use_note = false
@@ -154,6 +193,16 @@ func _start() -> void:
 	minimap = false
 	world_map_open = false
 	_story("第 1 天，出租屋里亮着暖黄的灯。")
+	game_ui.explore_requested.connect(_start_explore)
+	game_ui.craft_requested.connect(_open_craft)
+	game_ui.shop_requested.connect(_open_shop)
+	game_ui.craft_note_toggled.connect(func(enabled: bool) -> void: craft_use_note = enabled)
+	game_ui.craft_confirmed.connect(_do_craft)
+	game_ui.observe_confirmed.connect(_confirm_observe)
+	game_ui.observe_closed.connect(_close_observe)
+	game_ui.qte_attempted.connect(_attempt_qte)
+	game_ui.returned_to_hub.connect(func() -> void: G.phase = "hub")
+	_sync_ui()
 
 
 # ================= 输入 =================
@@ -182,14 +231,6 @@ func _input_hub(event: InputEvent) -> void:
 				_open_craft()
 			KEY_B:
 				_open_shop()
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		var p := get_global_mouse_position()
-		if _hub_btn_rect(0).has_point(p):
-			_start_explore()
-		elif _hub_btn_rect(1).has_point(p):
-			_open_craft()
-		elif _hub_btn_rect(2).has_point(p):
-			_open_shop()
 
 
 func _input_explore(event: InputEvent) -> void:
@@ -228,12 +269,23 @@ func _input_explore(event: InputEvent) -> void:
 
 func _input_practice(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_E:
-			practice_time = maxf(0.0, practice_time - 0.4)
-			_float(player.pos.x, player.pos.y - 16.0, "加油!", "e6a817")
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		practice_time = maxf(0.0, practice_time - 0.4)
-		_float(player.pos.x, player.pos.y - 16.0, "加油!", "e6a817")
+		if event.keycode == KEY_E or event.keycode == KEY_SPACE:
+			_attempt_qte()
+
+
+func _attempt_qte() -> void:
+	if G.phase != "practice" or practice_active == null or qte_resolved or qte_result_time > 0.0:
+		return
+	qte_resolved = true
+	qte_success = _angle_in_green(qte_pointer_deg)
+	qte_result = "命中绿色区域" if qte_success else "未命中"
+	qte_result_time = 0.65
+	_float(player.pos.x, player.pos.y - 16.0, "加速完成!" if qte_success else "再稳一点", "79a96b" if qte_success else "a76c5d")
+
+
+func _angle_in_green(angle_deg: float) -> bool:
+	var relative := fposmod(angle_deg - qte_green_start_deg, 360.0)
+	return relative >= 0.0 and relative <= qte_green_arc_deg
 
 
 func _input_observe(event: InputEvent) -> void:
@@ -241,9 +293,12 @@ func _input_observe(event: InputEvent) -> void:
 		if event.keycode == KEY_E:
 			_confirm_observe()
 		elif event.keycode == KEY_ESCAPE:
-			G.phase = "explore"
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		_confirm_observe()
+			_close_observe()
+
+
+func _close_observe() -> void:
+	practice_active = null
+	G.phase = "explore"
 
 
 func _input_craft(event: InputEvent) -> void:
@@ -255,12 +310,6 @@ func _input_craft(event: InputEvent) -> void:
 				G.phase = "hub"
 			KEY_SPACE:
 				craft_use_note = not craft_use_note
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		var p := get_global_mouse_position()
-		if _craft_note_rect().has_point(p):
-			craft_use_note = not craft_use_note
-		elif _craft_ok_rect().has_point(p):
-			_do_craft()
 
 
 func _input_shop(event: InputEvent) -> void:
@@ -275,9 +324,15 @@ func _process(delta: float) -> void:
 	if G.phase == "explore" and not paused and not world_map_open:
 		_update_explore(delta)
 	elif G.phase == "practice":
-		_update_practice(delta)
+		# QTE 属于外出时段，不能暂停探索倒计时。
+		G.explore_time = maxf(0.0, G.explore_time - delta)
+		if G.explore_time <= 0.0:
+			_end_explore()
+		else:
+			_update_practice(delta)
 	if ui_anim < 1.0:
 		ui_anim = minf(1.0, ui_anim + delta * 4.0)
+	_sync_ui()
 	queue_redraw()
 
 
@@ -350,6 +405,25 @@ func _update_explore(delta: float) -> void:
 
 
 func _update_practice(delta: float) -> void:
+	if practice_active == null:
+		G.phase = "explore"
+		return
+	if qte_result_time > 0.0:
+		qte_result_time = maxf(0.0, qte_result_time - delta)
+		if qte_result_time <= 0.0:
+			if qte_success:
+				_finish_practice()
+			else:
+				practice_time += qte_fail_time_penalty
+		return
+	if not qte_resolved:
+		qte_pointer_deg += qte_swing_direction * qte_swing_speed_deg * delta
+		if qte_pointer_deg >= qte_swing_amplitude_deg:
+			qte_pointer_deg = qte_swing_amplitude_deg
+			qte_swing_direction = -1.0
+		elif qte_pointer_deg <= -qte_swing_amplitude_deg:
+			qte_pointer_deg = -qte_swing_amplitude_deg
+			qte_swing_direction = 1.0
 	practice_time = maxf(0.0, practice_time - delta)
 	if practice_time <= 0.0:
 		_finish_practice()
@@ -449,12 +523,14 @@ func _gen_exits(id: String) -> void:
 		exits.append({"x": e.x, "y": e.y, "to": to, "type": l.type})
 
 
+func _practice_key(scene_id: String, data: Dictionary) -> String:
+	return scene_id + ":" + str(data.id)
+
+
 func _gen_practices(id: String) -> void:
 	practice_nodes = []
 	var list = PRACTICES.get(id, [])
 	for d in list:
-		if done_practices.get(d.name, false):
-			continue
 		var placed := false
 		for _tr in range(80):
 			if placed:
@@ -463,7 +539,8 @@ func _gen_practices(id: String) -> void:
 			var y := 2 + rng.randi_range(0, ROWS - 5)
 			if map[y][x] != T_GRASS:
 				continue
-			practice_nodes.append({"data": d, "pos": Vector2(x * TILE + TILE * 0.5, y * TILE + TILE * 0.5)})
+			var completed: bool = G.completed_practices.get(_practice_key(id, d), false)
+			practice_nodes.append({"data": d, "pos": Vector2(x * TILE + TILE * 0.5, y * TILE + TILE * 0.5), "completed": completed})
 			placed = true
 
 
@@ -513,6 +590,8 @@ func _nearest_practice():
 	var best = null
 	var bd := 40.0 * 40.0
 	for n in practice_nodes:
+		if n.completed:
+			continue
 		var d: float = (n.pos - player.pos).length_squared()
 		if d < bd:
 			bd = d
@@ -554,15 +633,22 @@ func _interact_explore() -> void:
 
 func _start_explore() -> void:
 	G.phase = "explore"
-	G.explore_time = EXPLORE_LIMIT
-	done_practices = {}
+	G.explore_time = explore_limit
 	done_observes = {}
 	_gen_scene("home")
-	_hint("出门探索！找到具体的人或事，按 E 互动。剩余 " + str(int(EXPLORE_LIMIT)) + " 秒")
+	_hint("出门探索！找到具体的人或事，按 E 互动。剩余 " + str(int(explore_limit)) + " 秒")
 	_story("第 " + str(G.day) + " 天，你走出出租屋，去看看这座城市。")
 
 
 func _end_explore() -> void:
+	# 超时会中断任何进行中的 QTE，且不结算未完成实践。
+	practice_active = null
+	qte_resolved = false
+	qte_result = ""
+	qte_success = false
+	qte_result_time = 0.0
+	world_map_open = false
+	paused = false
 	G.phase = "hub"
 	G.day = G.day + 1
 	_gen_scene("home")
@@ -570,17 +656,34 @@ func _end_explore() -> void:
 
 
 func _start_practice(node) -> void:
+	if node.completed or G.completed_practices.get(_practice_key(G.cur, node.data), false):
+		_hint("这件事已经完成了")
+		return
 	practice_active = node
 	practice_time = node.data.time
+	qte_pointer_deg = -qte_swing_amplitude_deg
+	qte_swing_direction = 1.0
+	qte_resolved = false
+	qte_result = ""
+	qte_success = false
+	qte_result_time = 0.0
 	G.phase = "practice"
-	_hint("正在「" + node.data.name + "」… 连点 E 加速")
+	_hint("正在「" + node.data.name + "」… 把握绿色区域")
 
 
 func _finish_practice() -> void:
+	if practice_active == null:
+		return
 	var node = practice_active
+	var key := _practice_key(G.cur, node.data)
+	if G.completed_practices.get(key, false):
+		practice_active = null
+		G.phase = "explore"
+		return
 	var q: String = node.data.quality
 	G.inv[q] = int(G.inv.get(q, 0)) + 1
-	done_practices[node.data.name] = true
+	G.completed_practices[key] = true
+	node.completed = true
 	_float(player.pos.x, player.pos.y - 16.0, "获得「" + QUALITIES[q].name + "」碎片", QUALITIES[q].color)
 	_story("你帮了「" + node.data.name + "」，收获了一枚" + QUALITIES[q].name + "碎片。")
 	practice_active = null
@@ -631,13 +734,74 @@ func _do_craft() -> void:
 	G.phase = "hub"
 
 
+func _inventory_text() -> String:
+	var parts: Array[String] = []
+	for q in ["common", "rare", "epic"]:
+		var count: int = int(G.inv.get(q, 0))
+		if count > 0:
+			parts.append("%s×%d" % [QUALITIES[q].name, count])
+	return "  ".join(parts) if not parts.is_empty() else "暂无"
+
+
+func _craft_base_value() -> int:
+	var value := 0
+	for q in G.inv.keys():
+		value += int(G.inv[q]) * int(QUALITIES[q].value)
+	return value
+
+
+func _sync_ui() -> void:
+	if not is_instance_valid(game_ui) or G.is_empty():
+		return
+	var base_value := _craft_base_value()
+	var preview := base_value
+	if craft_use_note and int(G.notes) > 0:
+		preview = int(base_value * 1.5)
+	var data := {
+		"phase": "" if world_map_open else G.phase,
+		"day": int(G.day),
+		"money": int(G.money),
+		"fame": int(G.fame),
+		"notes": int(G.notes),
+		"inv_text": _inventory_text(),
+		"scene_name": _scene(G.cur).name,
+		"explore_time": float(G.explore_time),
+		"explore_limit": explore_limit,
+		"story_text": story_text,
+		"hint_text": hint_text,
+		"craft_value": base_value,
+		"craft_preview": preview,
+		"craft_use_note": craft_use_note,
+	}
+	if practice_active != null:
+		var d: Dictionary = practice_active.data
+		data["practice_name"] = d.get("name", "")
+		data["practice_desc"] = d.get("desc", "")
+		data["practice_icon"] = d.get("icon", "res://assets/people/commuter.svg")
+		data["practice_total"] = float(d.get("time", 1.0))
+		data["practice_time"] = practice_time
+		data["quality_name"] = QUALITIES[str(d.get("quality", "common"))].name
+		data["qte_pointer"] = qte_pointer_deg
+		data["qte_green_start"] = qte_green_start_deg
+		data["qte_green_arc"] = qte_green_arc_deg
+		data["qte_result"] = qte_result
+		data["qte_success"] = qte_success
+		data["qte_resolved"] = qte_resolved
+		data["qte_fail_penalty"] = qte_fail_time_penalty
+		data["observe_name"] = d.get("name", "")
+		data["observe_desc"] = d.get("desc", "")
+		data["observe_icon"] = d.get("icon", "res://assets/people/commuter.svg")
+		var emotion: String = str(d.get("emotion", "tired"))
+		data["observe_emotion"] = EMOTIONS[emotion].name
+	game_ui.sync_ui(data)
+
+
 # ================= 渲染 =================
 
 func _draw() -> void:
 	if G.is_empty():
 		return
 	if G.phase == "hub":
-		_draw_hub()
 		return
 	for y in ROWS:
 		for x in COLS:
@@ -655,53 +819,39 @@ func _draw() -> void:
 		_draw_near_hint()
 		if minimap:
 			_draw_minimap()
-		_draw_hud_explore()
 		if world_map_open:
 			_draw_world_map()
-	elif G.phase == "practice":
-		_draw_practice_ui()
-	elif G.phase == "observe":
-		_draw_observe_ui()
-	elif G.phase == "craft":
-		_draw_craft_ui()
-	elif G.phase == "shop":
-		_draw_shop_ui()
 
 
 func _draw_tile(x: int, y: int, t: int) -> void:
 	var px := x * TILE
 	var py := y * TILE
+	var tile_rect := Rect2(px, py, TILE, TILE)
 	match t:
 		T_GRASS:
-			draw_rect(Rect2(px, py, TILE, TILE), Color("7ec850"))
+			draw_texture_rect(TEX_GRASS, tile_rect, false)
 		T_ROAD:
-			draw_rect(Rect2(px, py, TILE, TILE), Color("999999"))
+			draw_texture_rect(TEX_ROAD, tile_rect, false)
 		T_HOME:
-			draw_rect(Rect2(px, py, TILE, TILE), Color("7ec850"))
-			draw_rect(Rect2(px + 3, py + 3, 26, 26), Color("9370db"))
-			draw_string(ui_font, Vector2(px + 10, py + 20), "家", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE)
+			draw_texture_rect(TEX_GRASS, tile_rect, false)
+			draw_texture_rect(TEX_HOME, Rect2(px - 4, py - 8, 40, 40), false)
 		T_OFFICE:
-			draw_rect(Rect2(px, py, TILE, TILE), Color("7ec850"))
-			draw_rect(Rect2(px + 3, py + 3, 26, 26), Color("5f9ea0"))
-			draw_string(ui_font, Vector2(px + 7, py + 20), "办公", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
+			draw_texture_rect(TEX_GRASS, tile_rect, false)
+			draw_texture_rect(TEX_OFFICE, Rect2(px - 4, py - 8, 40, 40), false)
 		T_PARK:
-			draw_rect(Rect2(px, py, TILE, TILE), Color("7ec850"))
-			draw_circle(Vector2(px + 16, py + 16), 11.0, Color("3cb371"))
-			draw_string(ui_font, Vector2(px + 7, py + 20), "公园", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
+			draw_texture_rect(TEX_GRASS, tile_rect, false)
+			draw_texture_rect(TEX_PARK, Rect2(px - 4, py - 8, 40, 40), false)
 		T_STATION:
-			draw_rect(Rect2(px, py, TILE, TILE), Color("7ec850"))
-			draw_rect(Rect2(px + 3, py + 3, 26, 26), Color("b8860b"))
-			draw_string(ui_font, Vector2(px + 7, py + 20), "车站", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
+			draw_texture_rect(TEX_GRASS, tile_rect, false)
+			draw_texture_rect(TEX_STATION, Rect2(px - 4, py - 8, 40, 40), false)
 		T_SHOP:
-			draw_rect(Rect2(px, py, TILE, TILE), Color("7ec850"))
-			draw_rect(Rect2(px + 3, py + 3, 26, 26), Color("ff8c00"))
-			draw_string(ui_font, Vector2(px + 7, py + 20), "商店", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
+			draw_texture_rect(TEX_GRASS, tile_rect, false)
+			draw_texture_rect(TEX_SHOP, Rect2(px - 4, py - 8, 40, 40), false)
 		T_WALL:
-			draw_rect(Rect2(px, py, TILE, TILE), Color("555555"))
+			draw_texture_rect(TEX_WALL, tile_rect, false)
 		T_EXIT:
-			draw_rect(Rect2(px, py, TILE, TILE), Color("7ec850"))
-			draw_rect(Rect2(px + 1, py + 1, TILE - 2, TILE - 2), Color(1.0, 1.0, 1.0, 0.55))
-			draw_string(ui_font, Vector2(px + 9, py + 20), "➤", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("e6a817"))
+			draw_texture_rect(TEX_GRASS, tile_rect, false)
+			draw_texture_rect(TEX_EXIT, Rect2(px + 1, py + 1, 30, 30), false)
 
 
 func _draw_practice_node(n) -> void:
@@ -709,51 +859,42 @@ func _draw_practice_node(n) -> void:
 	var q: String = d.quality
 	var col := Color(QUALITIES[q].color)
 	var p: Vector2 = n.pos
-	draw_circle(p + Vector2(0, 12), 11.0, Color(0.0, 0.0, 0.0, 0.15))
-	draw_circle(p, 11.0, col)
-	draw_arc(p, 11.0, 0.0, TAU, 32, Color("5f5e5a"), 1.5)
-	draw_circle(p + Vector2(-4, -3), 2.5, Color.WHITE)
-	draw_circle(p + Vector2(4, -3), 2.5, Color.WHITE)
-	draw_circle(p + Vector2(-4, -3), 1.2, Color("333333"))
-	draw_circle(p + Vector2(4, -3), 1.2, Color("333333"))
-	var name: String = d.name
+	var completed: bool = n.completed
+	draw_circle(p + Vector2(0, 14), 12.0, Color(0.0, 0.0, 0.0, 0.15))
+	var texture: Texture2D = PERSON_TEX.get(d.id, TEX_NAILONG)
+	var tint := Color(0.55, 0.58, 0.57, 0.72) if completed else Color.WHITE
+	draw_texture_rect(texture, Rect2(p - Vector2(16, 22), Vector2(32, 40)), false, tint)
+	if not completed:
+		draw_arc(p + Vector2(0, 2), 19.0, 0.0, TAU, 32, col, 2.0)
+	var name: String = d.name + (" · 已完成" if completed else "")
+	var text_color := Color("c7cbc5") if completed else Color.WHITE
 	var w := ui_font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x + 8.0
-	draw_rect(Rect2(p.x - w * 0.5, p.y - 24, w, 14), Color(0.08, 0.08, 0.16, 0.75))
-	draw_string(ui_font, Vector2(p.x - w * 0.5 + 4, p.y - 15), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
+	draw_rect(Rect2(p.x - w * 0.5, p.y - 36, w, 14), Color(0.15, 0.18, 0.18, 0.82))
+	draw_string(ui_font, Vector2(p.x - w * 0.5 + 4, p.y - 27), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, text_color)
 
 
 func _draw_observe_node(n) -> void:
 	var p: Vector2 = n.pos
-	draw_circle(p + Vector2(0, 12), 11.0, Color(0.0, 0.0, 0.0, 0.15))
-	draw_circle(p, 11.0, Color("9370db"))
-	draw_arc(p, 11.0, 0.0, TAU, 32, Color("5f5e5a"), 1.5)
-	draw_string(ui_font, p + Vector2(-4, 4), "观", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
+	draw_circle(p + Vector2(0, 14), 12.0, Color(0.0, 0.0, 0.0, 0.15))
+	var texture: Texture2D = PERSON_TEX.get(n.data.id, TEX_NAILONG)
+	draw_texture_rect(texture, Rect2(p - Vector2(16, 22), Vector2(32, 40)), false)
+	draw_arc(p + Vector2(0, 2), 19.0, 0.0, TAU, 32, Color("d8a73f"), 2.0)
+	draw_circle(p + Vector2(15, -15), 8.0, Color("fff6dc"))
+	draw_string(ui_font, p + Vector2(11, -12), "观", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("8c6a2d"))
 	var name: String = n.data.name
 	var w := ui_font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x + 8.0
-	draw_rect(Rect2(p.x - w * 0.5, p.y - 24, w, 14), Color(0.08, 0.08, 0.16, 0.75))
-	draw_string(ui_font, Vector2(p.x - w * 0.5 + 4, p.y - 15), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
+	draw_rect(Rect2(p.x - w * 0.5, p.y - 36, w, 14), Color(0.15, 0.18, 0.18, 0.82))
+	draw_string(ui_font, Vector2(p.x - w * 0.5 + 4, p.y - 27), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
 
 
 func _draw_player() -> void:
 	var p: Vector2 = player.pos
-	draw_circle(p + Vector2(0, 11), 10.0, Color(0.0, 0.0, 0.0, 0.18))
-	draw_circle(p, 11.0, Color("f4a8c8"))
-	draw_arc(p, 11.0, 0.0, TAU, 32, Color("c060a0"), 1.5)
-	var ex := 0.0
-	var ey := 0.0
+	draw_circle(p + Vector2(0, 13), 13.0, Color(0.15, 0.18, 0.16, 0.2))
+	draw_texture_rect(TEX_NAILONG, Rect2(p - Vector2(15, 32), Vector2(30, 40)), false)
 	if player.dir == "left":
-		ex = -2.0
+		draw_circle(p + Vector2(-14, -2), 2.0, Color("f6e4a4"))
 	elif player.dir == "right":
-		ex = 2.0
-	elif player.dir == "up":
-		ey = -2.0
-	else:
-		ey = 1.0
-	draw_circle(p + Vector2(-3.5 + ex, -2.0 + ey), 2.6, Color.WHITE)
-	draw_circle(p + Vector2(3.5 + ex, -2.0 + ey), 2.6, Color.WHITE)
-	draw_circle(p + Vector2(-3.5 + ex, -2.0 + ey), 1.3, Color("333333"))
-	draw_circle(p + Vector2(3.5 + ex, -2.0 + ey), 1.3, Color("333333"))
-	draw_arc(p + Vector2(0, 2), 3.0, 0.15, PI - 0.15, 16, Color("a04080"), 1.3)
+		draw_circle(p + Vector2(14, -2), 2.0, Color("f6e4a4"))
 	if has_target:
 		draw_arc(target, 8.0, 0.0, TAU, 32, Color("e6a817"), 2.0)
 
@@ -823,33 +964,11 @@ func _draw_minimap() -> void:
 	draw_string(ui_font, Vector2(mx, my + mh + 12), "小地图", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
 
 
-func _draw_hud_explore() -> void:
-	var base := float(H) + 8.0
-	var bw := 190.0
-	var bh := 10.0
-	_bar(Vector2(10, base), bw, bh, minf(1.0, G.explore_time / EXPLORE_LIMIT), Color("e6a817"), "探索剩余 " + str(int(G.explore_time)) + " 秒")
-	var inv := ""
-	for q in G.inv.keys():
-		if int(G.inv[q]) > 0:
-			inv += QUALITIES[q].name + "×" + str(int(G.inv[q])) + " "
-	var line1: String = "第" + str(G.day) + "天 · " + _scene(G.cur).name
-	if inv != "":
-		line1 += "   碎片：" + inv
-	draw_string(ui_font, Vector2(220, base + 8), line1, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("26215c"))
-	if hint_text != "":
-		draw_string(ui_font, Vector2(10, base + 66), hint_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("534ab7"))
-	if story_text != "":
-		draw_string(ui_font, Vector2(10, base + 84), story_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("5f5e5a"))
-
-
-func _bar(pos: Vector2, w: float, h: float, ratio: float, color: Color, label: String) -> void:
-	draw_rect(Rect2(pos, Vector2(w, h)), Color(0.0, 0.0, 0.0, 0.08))
-	draw_rect(Rect2(pos, Vector2(w * clampf(ratio, 0.0, 1.0), h)), color)
-	draw_string(ui_font, pos + Vector2(w + 8, h - 1), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("26215c"))
-
-
 func _draw_world_map() -> void:
-	draw_rect(Rect2(0, 0, W, VIEW_H), Color(0.10, 0.10, 0.25, 0.85))
+	draw_rect(Rect2(0, 0, W, VIEW_H), Color("e6e1d6"))
+	draw_rect(Rect2(8, 8, W - 16, VIEW_H - 16), Color("cfc8b8"), false, 2.0)
+	draw_string(ui_font, Vector2(24, 36), "城市地图", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("403d38"))
+	draw_string(ui_font, Vector2(W - 150, 34), "M / ESC 关闭", HORIZONTAL_ALIGNMENT_RIGHT, 126.0, 11, Color("6f706b"))
 	for l in LINKS:
 		var a: Vector2 = NODE_POS[l.a]
 		var b: Vector2 = NODE_POS[l.b]
@@ -867,145 +986,37 @@ func _draw_world_map() -> void:
 		var p: Vector2 = NODE_POS[s.id]
 		var explored: bool = G.explored.get(s.id, false)
 		var cur: bool = G.cur == s.id
+		var card := Rect2(p.x - 54, p.y - 38, 108, 76)
 		if not explored:
-			draw_rect(Rect2(p.x - 42, p.y - 30, 84, 60), Color("d8dae3"))
-			draw_rect(Rect2(p.x - 42, p.y - 30, 84, 60), Color("b9bcc7"), false, 2.0)
-			draw_string(ui_font, Vector2(p.x - 42, p.y + 6), "？", HORIZONTAL_ALIGNMENT_CENTER, 84.0, 15, Color("aaadba"))
+			draw_texture_rect(TEX_UI_NEUTRAL, card, false, Color(0.9, 0.9, 0.87, 0.9))
+			draw_string(ui_font, Vector2(card.position.x, p.y + 2), "？", HORIZONTAL_ALIGNMENT_CENTER, card.size.x, 22, Color("9c9b94"))
+			draw_string(ui_font, Vector2(card.position.x, p.y + 24), "未探索", HORIZONTAL_ALIGNMENT_CENTER, card.size.x, 11, Color("9c9b94"))
 		else:
-			var left := p.x - 48.0
-			var fill := Color("fff3cf") if cur else Color.WHITE
-			var border := Color("e6a817") if cur else Color("cecbf6")
-			draw_rect(Rect2(left, p.y - 32, 96, 64), fill)
-			draw_rect(Rect2(left, p.y - 32, 96, 64), border, false, 2.0)
-			draw_circle(p + Vector2(-34, -20), 5.0, Color("e6a817"))
-			draw_string(ui_font, Vector2(left, p.y - 18), s.name, HORIZONTAL_ALIGNMENT_CENTER, 96.0, 13, Color("26215c"))
+			draw_texture_rect(TEX_UI_WARM if cur else TEX_UI_NEUTRAL, card, false)
+			draw_string(ui_font, Vector2(card.position.x, p.y - 12), s.name, HORIZONTAL_ALIGNMENT_CENTER, card.size.x, 15, Color("403d38"))
 			var ex_names := []
 			for l in LINKS:
 				if l.a == s.id or l.b == s.id:
 					ex_names.append(CONN[l.type].name)
-			draw_string(ui_font, Vector2(left, p.y + 2), "出口：" + "、".join(ex_names), HORIZONTAL_ALIGNMENT_CENTER, 96.0, 10, Color("5f5e5a"))
+			draw_string(ui_font, Vector2(card.position.x, p.y + 10), "出口：" + "、".join(ex_names), HORIZONTAL_ALIGNMENT_CENTER, card.size.x, 9, Color("6f706b"))
 			if cur:
-				draw_string(ui_font, Vector2(left, p.y + 20), "● 你在这里", HORIZONTAL_ALIGNMENT_CENTER, 96.0, 10, Color("e6a817"))
-	draw_string(ui_font, Vector2(10, VIEW_H - 20), "连接：地铁线 / 天桥 / 地下通道 / 电梯 ｜ 灰色为未探索 ｜ M 或 ESC 关闭", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
-
-
-# ================= 界面 =================
-
-func _hub_btn_rect(i: int) -> Rect2:
-	return Rect2(240, 220 + i * 72, 200, 56)
-
-
-func _draw_hub() -> void:
-	draw_rect(Rect2(0, 0, W, VIEW_H), Color(0.96, 0.95, 0.92, 1.0))
-	draw_string(ui_font, Vector2(340, 60), "第 " + str(G.day) + " 天 · 出租屋", HORIZONTAL_ALIGNMENT_CENTER, 400.0, 22, Color("26215c"))
-	draw_string(ui_font, Vector2(340, 88), "暖黄的灯下，规划今天的行动。", HORIZONTAL_ALIGNMENT_CENTER, 400.0, 13, Color("5f5e5a"))
-	var y := 120.0
-	draw_string(ui_font, Vector2(120, y), "金钱  ¥" + str(G.money), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("26215c"))
-	draw_string(ui_font, Vector2(360, y), "人气  " + str(G.fame), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("26215c"))
-	var inv := ""
-	for q in G.inv.keys():
-		if int(G.inv[q]) > 0:
-			inv += QUALITIES[q].name + "×" + str(int(G.inv[q])) + "  "
-	draw_string(ui_font, Vector2(120, y + 30), "碎片：" + (inv if inv != "" else "（无，去探索收集）"), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("5f5e5a"))
-	draw_string(ui_font, Vector2(120, y + 54), "观察记录：" + str(G.notes) + " 张（创作时一次性加成）", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("5f5e5a"))
-	var labels := ["外出探索（今天还没出门）", "创作", "商店"]
-	for i in labels.size():
-		var r := _hub_btn_rect(i)
-		var hover := r.has_point(get_global_mouse_position())
-		draw_rect(r, Color("f4c542") if hover else Color(1.0, 0.95, 0.78, 1.0))
-		draw_rect(r, Color("c060a0"), false, 2.0)
-		draw_string(ui_font, r.get_center() + Vector2(0, 6), labels[i], HORIZONTAL_ALIGNMENT_CENTER, 180.0, 16, Color("26215c"))
-	draw_string(ui_font, Vector2(10, VIEW_H - 24), "E 探索 · C 创作 · B 商店 · 或鼠标点击按钮", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("5f5e5a"))
-	if story_text != "":
-		draw_string(ui_font, Vector2(340, 440), story_text, HORIZONTAL_ALIGNMENT_CENTER, 500.0, 13, Color("c060a0"))
-
-
-func _draw_practice_ui() -> void:
-	draw_rect(Rect2(0, 0, W, VIEW_H), Color(0.08, 0.08, 0.12, 0.55))
-	var node = practice_active
-	if node == null:
-		return
-	var d = node.data
-	var q: String = d.quality
-	draw_string(ui_font, Vector2(340, 150), "正在帮助「" + d.name + "」", HORIZONTAL_ALIGNMENT_CENTER, 500.0, 18, Color("e6a817"))
-	draw_string(ui_font, Vector2(340, 182), d.desc, HORIZONTAL_ALIGNMENT_CENTER, 500.0, 13, Color(1.0, 1.0, 1.0, 0.9))
-	var total: float = d.time
-	var ratio := clampf(1.0 - practice_time / total, 0.0, 1.0)
-	var bar := Rect2(140, 220, 400, 26)
-	draw_rect(bar, Color(0.0, 0.0, 0.0, 0.3))
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * ratio, bar.size.y)), Color("e6a817"))
-	draw_string(ui_font, Vector2(340, 280), "连点 E 或鼠标，可以帮奶龙更快完成", HORIZONTAL_ALIGNMENT_CENTER, 500.0, 14, Color.WHITE)
-	draw_string(ui_font, Vector2(340, 320), "品质：" + QUALITIES[q].name + " 碎片（品质由这件事决定，不会因 QTE 改变）", HORIZONTAL_ALIGNMENT_CENTER, 500.0, 12, Color("e6a817"))
-
-
-func _draw_observe_ui() -> void:
-	draw_rect(Rect2(0, 0, W, VIEW_H), Color(0.08, 0.08, 0.12, 0.55))
-	var node = practice_active
-	if node == null:
-		return
-	var d = node.data
-	var card := Rect2(110, 130, 460, 190)
-	draw_rect(card, Color(1.0, 0.97, 0.86, 0.95))
-	draw_rect(card, Color("e6a817"), false, 3.0)
-	draw_string(ui_font, Vector2(card.position.x + 30, card.position.y + 34), "你看见了「" + d.name + "」", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("26215c"))
-	draw_string(ui_font, Vector2(card.position.x + 30, card.position.y + 66), d.desc, HORIZONTAL_ALIGNMENT_LEFT, 400.0, 13, Color("5f5e5a"))
-	var emo: String = d.emotion
-	var ec := Color(EMOTIONS[emo].color)
-	draw_string(ui_font, Vector2(card.position.x + 30, card.position.y + 120), "标签背后，藏着「" + EMOTIONS[emo].name + "」", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ec)
-	draw_circle(Vector2(340, 400), 30.0, Color("f4c542"))
-	draw_arc(Vector2(340, 400), 30.0, 0.0, TAU, 32, Color("c060a0"), 2.0)
-	draw_circle(Vector2(330, 394), 6.0, Color.WHITE)
-	draw_circle(Vector2(350, 394), 6.0, Color.WHITE)
-	draw_circle(Vector2(330, 394), 3.0, Color("333333"))
-	draw_circle(Vector2(350, 394), 3.0, Color("333333"))
-	draw_arc(Vector2(340, 404), 10.0, 0.15, PI - 0.15, 16, Color("a04080"), 2.0)
-	draw_string(ui_font, Vector2(340, 446), "奶龙想，也许它需要被看见。", HORIZONTAL_ALIGNMENT_CENTER, 400.0, 12, Color("26215c"))
-	draw_string(ui_font, Vector2(10, VIEW_H - 24), "E 记住这份看见（获得观察记录） · ESC 离开", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
-
-
-func _craft_note_rect() -> Rect2:
-	return Rect2(120, 260, 440, 56)
-
-
-func _craft_ok_rect() -> Rect2:
-	return Rect2(240, 360, 200, 56)
-
-
-func _draw_craft_ui() -> void:
-	draw_rect(Rect2(0, 0, W, VIEW_H), Color(0.08, 0.08, 0.12, 0.55))
-	draw_string(ui_font, Vector2(340, 70), "创作", HORIZONTAL_ALIGNMENT_CENTER, 400.0, 20, Color("e6a817"))
-	var total_value := 0
-	var inv := ""
-	for q in G.inv.keys():
-		var cnt := int(G.inv[q])
-		if cnt > 0:
-			inv += QUALITIES[q].name + "×" + str(cnt) + "  "
-			total_value += cnt * int(QUALITIES[q].value)
-	draw_string(ui_font, Vector2(120, 130), "主素材（碎片）：" + (inv if inv != "" else "（空）"), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
-	draw_string(ui_font, Vector2(120, 160), "基础价值：" + str(total_value), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
-	var nr := _craft_note_rect()
-	draw_rect(nr, Color("9370db") if craft_use_note else Color(0.0, 0.0, 0.0, 0.3))
-	draw_rect(nr, Color("cecbf6"), false, 2.0)
-	var note_txt := "观察记录插槽（有 " + str(G.notes) + " 张，点击勾选使用 1 张，价值 ×1.5）"
-	if craft_use_note:
-		note_txt = "已使用 1 张观察记录，价值 ×1.5"
-	draw_string(ui_font, nr.get_center() + Vector2(0, 5), note_txt, HORIZONTAL_ALIGNMENT_CENTER, 400.0, 13, Color.WHITE)
-	var preview := total_value
-	if craft_use_note and G.notes > 0:
-		preview = int(total_value * 1.5)
-	draw_string(ui_font, Vector2(120, 340), "预计获得：金钱 +" + str(preview) + "，人气 +" + str(preview), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("e6a817"))
-	var ok := _craft_ok_rect()
-	draw_rect(ok, Color("f4c542"))
-	draw_rect(ok, Color("c060a0"), false, 2.0)
-	draw_string(ui_font, ok.get_center() + Vector2(0, 6), "确认创作", HORIZONTAL_ALIGNMENT_CENTER, 180.0, 16, Color("26215c"))
-	draw_string(ui_font, Vector2(10, VIEW_H - 24), "E 确认 · ESC 返回 · 空格切换观察记录", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
-
-
-func _draw_shop_ui() -> void:
-	draw_rect(Rect2(0, 0, W, VIEW_H), Color(0.08, 0.08, 0.12, 0.55))
-	draw_string(ui_font, Vector2(340, 200), "商店", HORIZONTAL_ALIGNMENT_CENTER, 400.0, 24, Color("e6a817"))
-	draw_string(ui_font, Vector2(340, 250), "商品与货币体系尚未设计，先留个入口。", HORIZONTAL_ALIGNMENT_CENTER, 500.0, 14, Color.WHITE)
-	draw_string(ui_font, Vector2(10, VIEW_H - 24), "ESC 返回", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
+				draw_string(ui_font, Vector2(card.position.x, p.y + 28), "● 你在这里", HORIZONTAL_ALIGNMENT_CENTER, card.size.x, 10, Color("9b7025"))
+	var legend_y := VIEW_H - 26.0
+	var legend := [
+		{"type": "metro", "x": 20.0},
+		{"type": "bridge", "x": 170.0},
+		{"type": "underpass", "x": 300.0},
+		{"type": "elevator", "x": 450.0},
+	]
+	for item in legend:
+		var info: Dictionary = CONN[item.type]
+		var col := Color(info.color)
+		if item.type == "metro" or item.type == "underpass":
+			draw_dashed_line(Vector2(item.x, legend_y - 4), Vector2(item.x + 24, legend_y - 4), col, 3.0, 5.0)
+		else:
+			draw_line(Vector2(item.x, legend_y - 4), Vector2(item.x + 24, legend_y - 4), col, 3.0)
+		draw_string(ui_font, Vector2(item.x + 30, legend_y), info.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("5f5e5a"))
+	draw_string(ui_font, Vector2(W - 130, legend_y), "灰色为未探索", HORIZONTAL_ALIGNMENT_RIGHT, 110.0, 10, Color("77766f"))
 
 
 func _toggle_minimap() -> void:
