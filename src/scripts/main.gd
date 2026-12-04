@@ -4,8 +4,8 @@ extends Node2D
 # 核心循环：出租屋经营枢纽 → 每天一次限时探索 → 回出租屋经营 → 次日
 
 const TILE := 32
-const COLS := 30
-const ROWS := 22
+const COLS := 40
+const ROWS := 30
 const W := COLS * TILE
 const H := ROWS * TILE
 const VIEW_H := 520
@@ -19,6 +19,9 @@ const VIEW_H := 520
 @export_range(0.01, 0.5, 0.01) var qte_click_boost: float = 0.12
 @export_range(0.1, 2.0, 0.05) var qte_cooldown: float = 0.55
 @export_range(0.25, 3.0, 0.05) var practice_speed_multiplier: float = 1.0
+@export_group("美术尺寸")
+@export_range(32.0, 140.0, 1.0) var building_height: float = 92.0
+@export_range(32.0, 72.0, 1.0) var person_height: float = 46.0
 
 const T_GRASS := 0
 const T_ROAD := 1
@@ -30,30 +33,30 @@ const T_SHOP := 6
 const T_WALL := 7
 const T_EXIT := 8
 
-const TEX_GRASS: Texture2D = preload("res://assets/env/tile_grass.svg")
-const TEX_ROAD: Texture2D = preload("res://assets/env/tile_road.svg")
-const TEX_WALL: Texture2D = preload("res://assets/env/tile_wall.svg")
-const TEX_HOME: Texture2D = preload("res://assets/env/building_home.svg")
-const TEX_OFFICE: Texture2D = preload("res://assets/env/building_office.svg")
-const TEX_PARK: Texture2D = preload("res://assets/env/building_park.svg")
-const TEX_STATION: Texture2D = preload("res://assets/env/building_station.svg")
-const TEX_SHOP: Texture2D = preload("res://assets/env/building_shop.svg")
+const TEX_GRASS: Texture2D = preload("res://assets/production/runtime/tile_grass.png")
+const TEX_ROAD: Texture2D = preload("res://assets/production/runtime/tile_road.png")
+const TEX_WALL: Texture2D = preload("res://assets/production/runtime/tile_wall.png")
+const TEX_HOME: Texture2D = preload("res://assets/production/runtime/building_home.png")
+const TEX_OFFICE: Texture2D = preload("res://assets/production/runtime/building_office.png")
+const TEX_PARK: Texture2D = preload("res://assets/production/runtime/building_park.png")
+const TEX_STATION: Texture2D = preload("res://assets/production/runtime/building_station.png")
+const TEX_SHOP: Texture2D = preload("res://assets/production/runtime/building_shop.png")
 const TEX_EXIT: Texture2D = preload("res://assets/env/exit_arrow.svg")
-const TEX_NAILONG: Texture2D = preload("res://assets/people/nailong_world.svg")
+const TEX_NAILONG: Texture2D = preload("res://assets/production/runtime/nailong_world.png")
 
 const PERSON_TEX := {
-	"programmer": preload("res://assets/people/programmer.svg"),
-	"receptionist": preload("res://assets/people/receptionist.svg"),
-	"flyer_youth": preload("res://assets/people/flyer_youth.svg"),
-	"commuter": preload("res://assets/people/commuter.svg"),
-	"musician": preload("res://assets/people/musician.svg"),
-	"fallen_elder": preload("res://assets/people/fallen_elder.svg"),
-	"student": preload("res://assets/people/student.svg"),
-	"solitary_elder": preload("res://assets/people/solitary_elder.svg"),
-	"vendor": preload("res://assets/people/vendor.svg"),
-	"intern": preload("res://assets/people/intern.svg"),
-	"waiting_woman": preload("res://assets/people/waiting_woman.svg"),
-	"thoughtful_youth": preload("res://assets/people/thoughtful_youth.svg"),
+	"programmer": preload("res://assets/production/runtime/programmer.png"),
+	"receptionist": preload("res://assets/production/runtime/receptionist.png"),
+	"flyer_youth": preload("res://assets/production/runtime/flyer_youth.png"),
+	"commuter": preload("res://assets/production/runtime/commuter.png"),
+	"musician": preload("res://assets/production/runtime/musician.png"),
+	"fallen_elder": preload("res://assets/production/runtime/fallen_elder.png"),
+	"student": preload("res://assets/production/runtime/student.png"),
+	"solitary_elder": preload("res://assets/production/runtime/solitary_elder.png"),
+	"vendor": preload("res://assets/production/runtime/vendor.png"),
+	"intern": preload("res://assets/production/runtime/intern.png"),
+	"waiting_woman": preload("res://assets/production/runtime/waiting_woman.png"),
+	"thoughtful_youth": preload("res://assets/production/runtime/thoughtful_youth.png"),
 }
 
 var ui_font: SystemFont
@@ -114,31 +117,31 @@ var THEME_BUILD := {
 # 社会实践点：具体的人或事（按场景），time=基础耗时，quality=产出碎片品质
 var PRACTICES := {
 	"office": [
-		{"id": "programmer", "icon": "res://assets/people/programmer.svg", "name": "深夜加班的程序员", "desc": "对着屏幕叹气，键盘声在空荡的办公室里回响。", "time": 12.0, "quality": "rare"},
-		{"id": "receptionist", "icon": "res://assets/people/receptionist.svg", "name": "前台强撑笑脸的接待员", "desc": "一整天没停过，笑容像贴在脸上的标签。", "time": 8.0, "quality": "common"},
+		{"id": "programmer", "icon": "res://assets/production/runtime/programmer.png", "name": "深夜加班的程序员", "desc": "对着屏幕叹气，键盘声在空荡的办公室里回响。", "time": 12.0, "quality": "rare"},
+		{"id": "receptionist", "icon": "res://assets/production/runtime/receptionist.png", "name": "前台强撑笑脸的接待员", "desc": "一整天没停过，笑容像贴在脸上的标签。", "time": 8.0, "quality": "common"},
 	],
 	"station": [
-		{"id": "flyer_youth", "icon": "res://assets/people/flyer_youth.svg", "name": "发传单的年轻人", "desc": "递出去的传单，大多被随手丢掉。", "time": 6.0, "quality": "common"},
-		{"id": "commuter", "icon": "res://assets/people/commuter.svg", "name": "等末班车的上班族", "desc": "盯着时刻表，眼皮直打架。", "time": 7.0, "quality": "common"},
-		{"id": "musician", "icon": "res://assets/people/musician.svg", "name": "拉手风琴的街头艺人", "desc": "琴声在通道里飘着，没几个人停下。", "time": 14.0, "quality": "rare"},
+		{"id": "flyer_youth", "icon": "res://assets/production/runtime/flyer_youth.png", "name": "发传单的年轻人", "desc": "递出去的传单，大多被随手丢掉。", "time": 6.0, "quality": "common"},
+		{"id": "commuter", "icon": "res://assets/production/runtime/commuter.png", "name": "等末班车的上班族", "desc": "盯着时刻表，眼皮直打架。", "time": 7.0, "quality": "common"},
+		{"id": "musician", "icon": "res://assets/production/runtime/musician.png", "name": "拉手风琴的街头艺人", "desc": "琴声在通道里飘着，没几个人停下。", "time": 14.0, "quality": "rare"},
 	],
 	"shop": [
-		{"id": "fallen_elder", "icon": "res://assets/people/fallen_elder.svg", "name": "便利店门口摔倒的老人", "desc": "袋子散了一地，路人匆匆走过。", "time": 8.0, "quality": "common"},
-		{"id": "student", "icon": "res://assets/people/student.svg", "name": "买泡面的学生", "desc": "一边算着零钱，一边盯着手机。", "time": 5.0, "quality": "common"},
+		{"id": "fallen_elder", "icon": "res://assets/production/runtime/fallen_elder.png", "name": "便利店门口摔倒的老人", "desc": "袋子散了一地，路人匆匆走过。", "time": 8.0, "quality": "common"},
+		{"id": "student", "icon": "res://assets/production/runtime/student.png", "name": "买泡面的学生", "desc": "一边算着零钱，一边盯着手机。", "time": 5.0, "quality": "common"},
 	],
 	"bridge": [
-		{"id": "solitary_elder", "icon": "res://assets/people/solitary_elder.svg", "name": "天桥上发呆的独居老人", "desc": "看着车流，一直看到天黑。", "time": 13.0, "quality": "rare"},
-		{"id": "vendor", "icon": "res://assets/people/vendor.svg", "name": "摆摊卖手工品的摊主", "desc": "每一件都是熬夜赶出来的。", "time": 9.0, "quality": "common"},
+		{"id": "solitary_elder", "icon": "res://assets/production/runtime/solitary_elder.png", "name": "天桥上发呆的独居老人", "desc": "看着车流，一直看到天黑。", "time": 13.0, "quality": "rare"},
+		{"id": "vendor", "icon": "res://assets/production/runtime/vendor.png", "name": "摆摊卖手工品的摊主", "desc": "每一件都是熬夜赶出来的。", "time": 9.0, "quality": "common"},
 	],
 }
 
 # 观察点：每天从 5 张图里抽 3 张，每张各 1 个（产出一次性观察记录）
 var OBSERVE_POINTS := {
-	"home": {"id": "roommate", "icon": "res://assets/people/receptionist.svg", "name": "门口换鞋的合租室友", "emotion": "tired", "desc": "动作很轻，像是怕吵醒谁，也怕被谁看见。"},
-	"office": {"id": "intern", "icon": "res://assets/people/intern.svg", "name": "茶水间偷偷哭的实习生", "emotion": "tired", "desc": "躲在茶水间，肩膀一抖一抖。"},
-	"station": {"id": "waiting_woman", "icon": "res://assets/people/waiting_woman.svg", "name": "深夜独自候车的女人", "emotion": "lonely", "desc": "抱着包，盯着漆黑的轨道。"},
-	"shop": {"id": "night_clerk", "icon": "res://assets/people/student.svg", "name": "便利店值夜班的店员", "emotion": "lonely", "desc": "一遍遍整理货架，只是想让时间快一点。"},
-	"bridge": {"id": "thoughtful_youth", "icon": "res://assets/people/thoughtful_youth.svg", "name": "望着车流发呆的年轻人", "emotion": "lonely", "desc": "站了很久，不知道在想什么。"},
+	"home": {"id": "roommate", "icon": "res://assets/production/runtime/receptionist.png", "name": "门口换鞋的合租室友", "emotion": "tired", "desc": "动作很轻，像是怕吵醒谁，也怕被谁看见。"},
+	"office": {"id": "intern", "icon": "res://assets/production/runtime/intern.png", "name": "茶水间偷偷哭的实习生", "emotion": "tired", "desc": "躲在茶水间，肩膀一抖一抖。"},
+	"station": {"id": "waiting_woman", "icon": "res://assets/production/runtime/waiting_woman.png", "name": "深夜独自候车的女人", "emotion": "lonely", "desc": "抱着包，盯着漆黑的轨道。"},
+	"shop": {"id": "night_clerk", "icon": "res://assets/production/runtime/student.png", "name": "便利店值夜班的店员", "emotion": "lonely", "desc": "一遍遍整理货架，只是想让时间快一点。"},
+	"bridge": {"id": "thoughtful_youth", "icon": "res://assets/production/runtime/thoughtful_youth.png", "name": "望着车流发呆的年轻人", "emotion": "lonely", "desc": "站了很久，不知道在想什么。"},
 }
 
 # —— 状态 ——
@@ -470,7 +473,8 @@ func _update_camera(delta: float) -> void:
 	var target: Vector2 = player.pos
 	var zoom_target: float = camera_normal_zoom
 	if G.phase == "practice" and practice_active != null:
-		target = practice_active.pos + Vector2(0, -20)
+		# 底部实践面板会挡住画面下半部，镜头中心下移，让人物落在面板上方。
+		target = practice_active.pos + Vector2(0, 130)
 		zoom_target = camera_practice_zoom
 	elif G.phase == "observe" and practice_active != null:
 		target = practice_active.pos + Vector2(0, 72)
@@ -600,8 +604,24 @@ func _place_b(type: int, count: int) -> void:
 				near_road = true
 			if not near_road:
 				continue
+			# 建筑按 tile 高度绘制，会向上占两格；相邻会互相压盖，所以要求周围 2 格内没有其它建筑。
+			if _building_near(x, y, 2):
+				continue
 			map[y][x] = type
 			placed = true
+
+
+func _building_near(cx: int, cy: int, radius: int) -> bool:
+	for yy in range(cy - radius, cy + radius + 1):
+		if yy < 0 or yy >= ROWS:
+			continue
+		for xx in range(cx - radius, cx + radius + 1):
+			if xx < 0 or xx >= COLS:
+				continue
+			var t: int = map[yy][xx]
+			if t == T_OFFICE or t == T_PARK or t == T_STATION or t == T_SHOP or t == T_HOME:
+				return true
+	return false
 
 
 func _gen_exits(id: String) -> void:
@@ -935,7 +955,7 @@ func _sync_ui() -> void:
 		var d: Dictionary = practice_active.data
 		data["practice_name"] = d.get("name", "")
 		data["practice_desc"] = d.get("desc", "")
-		data["practice_icon"] = d.get("icon", "res://assets/people/commuter.svg")
+		data["practice_icon"] = d.get("icon", "res://assets/production/runtime/commuter.png")
 		data["practice_total"] = float(d.get("time", 1.0))
 		data["practice_time"] = practice_time
 		data["practice_progress_ratio"] = practice_progress
@@ -948,7 +968,7 @@ func _sync_ui() -> void:
 		data["qte_screen_pos"] = get_viewport().get_canvas_transform() * (practice_active.pos + Vector2(0, -58))
 		data["observe_name"] = d.get("name", "")
 		data["observe_desc"] = d.get("desc", "")
-		data["observe_icon"] = d.get("icon", "res://assets/people/commuter.svg")
+		data["observe_icon"] = d.get("icon", "res://assets/production/runtime/commuter.png")
 		data["observe_screen_pos"] = get_viewport().get_canvas_transform() * practice_active.pos
 		var emotion: String = str(d.get("emotion", "tired"))
 		data["observe_emotion"] = EMOTIONS[emotion].name
@@ -962,20 +982,70 @@ func _draw() -> void:
 		return
 	if G.phase == "hub":
 		return
+	# 地面单独一层：先铺满，避免建筑之间的空隙露出背景。
 	for y in ROWS:
 		for x in COLS:
 			_draw_tile(x, y, map[y][x])
+	# 建筑与角色按脚底 y 排序交错绘制，这样人会走"进"楼后面，而不是永远浮在楼顶。
+	var drawables: Array = []
+	for y in ROWS:
+		for x in COLS:
+			var t: int = map[y][x]
+			if t == T_HOME or t == T_OFFICE or t == T_PARK or t == T_STATION or t == T_SHOP:
+				drawables.append({"sort_y": float(y + 1) * TILE, "kind": "building", "tile": t, "tx": x, "ty": y})
 	for n in practice_nodes:
-		_draw_practice_node(n)
+		drawables.append({"sort_y": n.pos.y + 18.0, "kind": "practice", "node": n})
 	for n in observe_nodes:
-		_draw_observe_node(n)
-	_draw_player()
+		drawables.append({"sort_y": n.pos.y + 18.0, "kind": "observe", "node": n})
+	drawables.append({"sort_y": player.pos.y + 18.0, "kind": "player"})
+	drawables.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["sort_y"]) < float(b["sort_y"]))
+	for d in drawables:
+		match str(d["kind"]):
+			"building":
+				_draw_building_at(int(d["tile"]), int(d["tx"]), int(d["ty"]))
+			"practice":
+				_draw_practice_node(d["node"])
+			"observe":
+				_draw_observe_node(d["node"])
+			"player":
+				_draw_player()
 	for f in floats:
 		var c := Color(f.color)
 		c.a = clampf(f.life, 0.0, 1.0)
 		draw_string(ui_font, f.pos, f.text, HORIZONTAL_ALIGNMENT_CENTER, -1, 12, c)
 	if G.phase == "explore":
 		_draw_near_hint()
+
+
+func _draw_upright(tex: Texture2D, foot: Vector2, height: float, tint: Color = Color.WHITE) -> void:
+	# 素材长宽比各不相同，直接拉进固定框会压扁，这里按高度等比换算宽度。
+	var s := tex.get_size()
+	var w := height * s.x / maxf(1.0, s.y)
+	draw_texture_rect(tex, Rect2(foot.x - w * 0.5, foot.y - height, w, height), false, tint)
+
+
+func _draw_building(tex: Texture2D, px: float, py: float) -> void:
+	var s := tex.get_size()
+	var h := building_height
+	var w := h * s.x / maxf(1.0, s.y)
+	var center := Vector2(px + TILE * 0.5, py + TILE - 3.0)
+	# 素材本身不带投影，补一层压扁的接触阴影，否则建筑看起来浮在地面上。
+	draw_set_transform(center, 0.0, Vector2(1.0, 0.34))
+	draw_circle(Vector2.ZERO, w * 0.44, Color(0.24, 0.28, 0.26, 0.16))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_texture_rect(tex, Rect2(center.x - w * 0.5, center.y - h, w, h), false)
+
+
+func _draw_building_at(t: int, x: int, y: int) -> void:
+	var tex: Texture2D = null
+	match t:
+		T_HOME: tex = TEX_HOME
+		T_OFFICE: tex = TEX_OFFICE
+		T_PARK: tex = TEX_PARK
+		T_STATION: tex = TEX_STATION
+		T_SHOP: tex = TEX_SHOP
+	if tex != null:
+		_draw_building(tex, x * TILE, y * TILE)
 
 
 func _draw_tile(x: int, y: int, t: int) -> void:
@@ -989,19 +1059,19 @@ func _draw_tile(x: int, y: int, t: int) -> void:
 			draw_texture_rect(TEX_ROAD, tile_rect, false)
 		T_HOME:
 			draw_texture_rect(TEX_GRASS, tile_rect, false)
-			draw_texture_rect(TEX_HOME, Rect2(px - 4, py - 8, 40, 40), false)
+			pass
 		T_OFFICE:
 			draw_texture_rect(TEX_GRASS, tile_rect, false)
-			draw_texture_rect(TEX_OFFICE, Rect2(px - 4, py - 8, 40, 40), false)
+			pass
 		T_PARK:
 			draw_texture_rect(TEX_GRASS, tile_rect, false)
-			draw_texture_rect(TEX_PARK, Rect2(px - 4, py - 8, 40, 40), false)
+			pass
 		T_STATION:
 			draw_texture_rect(TEX_GRASS, tile_rect, false)
-			draw_texture_rect(TEX_STATION, Rect2(px - 4, py - 8, 40, 40), false)
+			pass
 		T_SHOP:
 			draw_texture_rect(TEX_GRASS, tile_rect, false)
-			draw_texture_rect(TEX_SHOP, Rect2(px - 4, py - 8, 40, 40), false)
+			pass
 		T_WALL:
 			draw_texture_rect(TEX_WALL, tile_rect, false)
 		T_EXIT:
@@ -1018,7 +1088,7 @@ func _draw_practice_node(n) -> void:
 	draw_circle(p + Vector2(0, 14), 12.0, Color(0.0, 0.0, 0.0, 0.15))
 	var texture: Texture2D = PERSON_TEX.get(d.id, TEX_NAILONG)
 	var tint := Color(0.55, 0.58, 0.57, 0.72) if completed else Color.WHITE
-	draw_texture_rect(texture, Rect2(p - Vector2(16, 22), Vector2(32, 40)), false, tint)
+	_draw_upright(texture, p + Vector2(0, 18), person_height, tint)
 	if not completed:
 		draw_arc(p + Vector2(0, 2), 19.0, 0.0, TAU, 32, col, 2.0)
 	var name: String = d.name + (" · 已完成" if completed else "")
@@ -1034,7 +1104,7 @@ func _draw_observe_node(n) -> void:
 	var texture: Texture2D = PERSON_TEX.get(n.data.id, TEX_NAILONG)
 	var completed: bool = n.get("completed", false)
 	var tint := Color(0.55, 0.58, 0.57, 0.72) if completed else Color.WHITE
-	draw_texture_rect(texture, Rect2(p - Vector2(16, 22), Vector2(32, 40)), false, tint)
+	_draw_upright(texture, p + Vector2(0, 18), person_height, tint)
 	if not completed:
 		draw_arc(p + Vector2(0, 2), 19.0, 0.0, TAU, 32, Color("d8a73f"), 2.0)
 		draw_circle(p + Vector2(15, -15), 8.0, Color("fff6dc"))

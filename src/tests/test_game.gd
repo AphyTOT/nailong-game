@@ -165,7 +165,9 @@ func _run() -> void:
 	game._start_practice(programmer)
 	game._update_camera(1.0)
 	_check(game.camera.zoom.x > 1.05, "实践时镜头轻微拉近")
-	_check(game.camera.position.distance_to(programmer.pos) < 80.0, "实践时镜头聚焦实践点")
+	# 底部面板占据下半屏幕，镜头中心下移让人物落在面板上方。
+	_check(game.camera.position.y > programmer.pos.y + 90.0, "实践时镜头下移，避免人物被底部面板遮住")
+	_check(absf(game.camera.position.x - programmer.pos.x) < 30.0, "实践时镜头横向对准实践点")
 	game.practice_active = null
 	game.G.phase = "explore"
 

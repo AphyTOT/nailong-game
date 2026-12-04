@@ -196,8 +196,8 @@ func _build_hub() -> void:
 	hub_notes = _label("观察记录：0 张", 16, MUTED)
 	resources.add_child(hub_notes)
 	var mascot := TextureRect.new()
-	mascot.texture = load("res://assets/ui/nailong_face.svg")
-	mascot.custom_minimum_size = Vector2(120, 94)
+	mascot.texture = load("res://assets/production/runtime/nailong_world.png")
+	mascot.custom_minimum_size = Vector2(118, 158)
 	mascot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	mascot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	mascot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -224,7 +224,8 @@ func _build_explore_hud() -> void:
 	var margin := MarginContainer.new()
 	page.add_child(margin)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	margin.offset_top = -126.0
+	margin.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	margin.offset_top = -10.0
 	margin.offset_left = 12.0
 	margin.offset_right = -12.0
 	margin.offset_bottom = -8.0
@@ -267,9 +268,11 @@ func _build_practice() -> void:
 	var margin := MarginContainer.new()
 	page.add_child(margin)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	# 高度交给内容决定：底部锚定 + 向上生长，避免写死高度后被内容顶出屏幕。
+	margin.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	margin.offset_left = 24.0
 	margin.offset_right = -24.0
-	margin.offset_top = -222.0
+	margin.offset_top = -246.0
 	margin.offset_bottom = -16.0
 	var panel := _panel(margin, true)
 	var box := VBoxContainer.new()
@@ -429,7 +432,7 @@ func sync_ui(data: Dictionary) -> void:
 		practice_icon.texture = load(practice_path)
 	qte_button.set_state(bool(data.get("qte_ready", true)), float(data.get("qte_cooldown_left", 0.0)), float(data.get("qte_cooldown_total", 0.55)), int(data.get("qte_clicks", 0)))
 	var qte_pos: Vector2 = data.get("qte_screen_pos", size * 0.5)
-	qte_button.position = qte_pos - Vector2(52, 62)
+	qte_button.position = qte_pos + Vector2(58, -86)
 	qte_button.position.x = clampf(qte_button.position.x, 10.0, maxf(10.0, size.x - 114.0))
 	qte_button.position.y = clampf(qte_button.position.y, 10.0, maxf(10.0, size.y - 236.0))
 	observe_title.text = "你看见了「%s」" % str(data.get("observe_name", ""))
